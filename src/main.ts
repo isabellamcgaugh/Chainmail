@@ -162,6 +162,35 @@ function commit(refit: boolean): void {
   adopt(next, refit);
 }
 
+/** Change ring size or wire thickness on the sheet that is already on screen. */
+function rescale(): void {
+  if (!world || !plan) {
+    commit(true);
+    return;
+  }
+  const scaled = world.scaleTo(params.opening, params.wire);
+  view.resizeRings(plan.profile.radius, plan.profile.wireRadius);
+  if (grab && scaled.factor !== 1) {
+    const factor = scaled.factor;
+    grab = {
+      index: grab.index,
+      localPoint: {
+        x: grab.localPoint.x * factor,
+        y: grab.localPoint.y * factor,
+        z: grab.localPoint.z * factor,
+      },
+      target: {
+        x: scaled.cx + (grab.target.x - scaled.cx) * factor,
+        y: grab.target.y * factor,
+        z: scaled.cz + (grab.target.z - scaled.cz) * factor,
+      },
+    };
+    view.beginGrabPlane(grab.target);
+  }
+  view.sync(world);
+  clearWarning();
+}
+
 function readNumber(input: HTMLInputElement, fallback: number): number {
   const value = Number(input.value);
   return Number.isFinite(value) ? value : fallback;
@@ -170,40 +199,40 @@ function readNumber(input: HTMLInputElement, fallback: number): number {
 openingRange.addEventListener("input", () => {
   setRingSize(Number(openingRange.value));
   syncControls();
+  rescale();
 });
-openingRange.addEventListener("change", () => commit(false));
 openingNumber.addEventListener("change", () => {
   setRingSize(readNumber(openingNumber, params.opening));
   syncControls();
-  commit(false);
+  rescale();
 });
 
 wireRange.addEventListener("input", () => {
   setWire(Number(wireRange.value));
   syncControls();
+  rescale();
 });
-wireRange.addEventListener("change", () => commit(false));
 wireNumber.addEventListener("change", () => {
   setWire(readNumber(wireNumber, params.wire));
   syncControls();
-  commit(false);
+  rescale();
 });
 
 aspectRange.addEventListener("input", () => {
   setAspect(Number(aspectRange.value));
   syncControls();
+  rescale();
 });
-aspectRange.addEventListener("change", () => commit(false));
 aspectNumber.addEventListener("change", () => {
   setAspect(readNumber(aspectNumber, aspectRatio()));
   syncControls();
-  commit(false);
+  rescale();
 });
 
 resetParameters.addEventListener("click", () => {
   params = { ...DEFAULTS };
   syncControls();
-  commit(false);
+  rescale();
 });
 
 pauseButton.addEventListener("click", () => {

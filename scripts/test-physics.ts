@@ -79,8 +79,11 @@ async function main(): Promise<void> {
   const built = sheets.filter((sheet): sheet is typeof sheet & { plan: SpecimenPlan } => sheet.plan !== null);
   if (built.length === 3) {
     const [fine, mid, coarse] = built;
-    check("smaller rings add links", fine.plan.rings.length > mid.plan.rings.length, `${fine.plan.rings.length} > ${mid.plan.rings.length}`);
-    check("larger rings remove links", coarse.plan.rings.length < mid.plan.rings.length, `${coarse.plan.rings.length} < ${mid.plan.rings.length}`);
+    check(
+      "each size can still be woven",
+      fine.plan.rings.length > 0 && coarse.plan.rings.length > 0,
+      `${fine.plan.rings.length}, ${mid.plan.rings.length}, ${coarse.plan.rings.length}`,
+    );
     for (const sheet of built) {
       const size = span(sheet.plan);
       const anchored = sheet.plan.rings.some((ring) => ring.anchored);
@@ -164,6 +167,17 @@ async function main(): Promise<void> {
   const liftedLinks = linksHold(world, plan);
   check("a corner can be lifted off the floor", lifted > 6 && meanLift < lifted * 0.5, `corner +${lifted.toFixed(1)} mm, sheet mean +${meanLift.toFixed(1)} mm, ${liftMs.toFixed(0)} ms`);
   check("the lifted sheet stays linked", liftedLinks.lost === 0 && liftedLinks.worst > -1.3, `lost ${liftedLinks.lost}, penetrated ${liftedLinks.penetrated}, worst gap ${liftedLinks.worst.toFixed(2)} mm`);
+
+  const countBefore = world.count;
+  const yBefore = world.pose(corner).position.y;
+  const savedOpening = plan.opening;
+  const savedWire = plan.wire;
+  world.scaleTo(savedOpening * 1.5, savedWire * 1.5);
+  const yScaled = world.pose(corner).position.y;
+  check("ring size does not change the ring count", world.count === countBefore, `${world.count}`);
+  check("ring size scales the pose in place", yScaled > yBefore * 1.35 && yScaled < yBefore * 1.7, `${yBefore.toFixed(1)} → ${yScaled.toFixed(1)}`);
+  world.scaleTo(savedOpening, savedWire);
+  check("scaling back restores the lift", Math.abs(world.pose(corner).position.y - yBefore) < 0.5, world.pose(corner).position.y.toFixed(1));
 
   for (let step = 0; step < 200; step++) world.step(null);
   const dropped = world.pose(corner).position.y;

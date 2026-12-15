@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { RingContacts, type LinkLimit, type RigidState } from "./contacts.ts";
 import { add, quatIdentity, quatRotate, sub, type Quat, type Vec3 } from "./math.ts";
 import type { SpecimenPlan } from "./layout.ts";
+import { makeProfile } from "./shapes.ts";
 
 /**
  * Fixed physics step. The specimen is integrated at 120 Hz.
@@ -192,6 +193,79 @@ export class MailWorld {
     }
   }
 
+  /**
+   * Grow or shrink the rings where they already are.
+   * The sheet is not rebuilt and does not return to the floor.
+   * Heights are measured from the floor. The patch stays centred where it sits.
+   */
+  scaleTo(opening: number, wire: number): { factor: number; cx: number; cz: number } {
+    const profile = makeProfile("circular", opening, wire);
+    const oldRadius = this.plan.profile.radius;
+    const factor = oldRadius > 1e-6 ? profile.radius / oldRadius : 1;
+    let cx = 0;
+    let cz = 0;
+    for (const ring of this.rings) {
+      const position = ring.body.translation();
+      cx += position.x;
+      cz += position.z;
+    }
+    const count = this.rings.length || 1;
+    cx /= count;
+    cz /= count;
+
+    if (factor !== 1) {
+      for (let i = 0; i < this.rings.length; i++) {
+        const ring = this.rings[i];
+        const position = ring.body.translation();
+        const translation = {
+          x: cx + (position.x - cx) * factor,
+          y: position.y * factor,
+          z: cz + (position.z - cz) * factor,
+        };
+        const rotation = ring.body.rotation();
+        const velocity = ring.body.linvel();
+        const spin = ring.body.angvel();
+        this.writeBody(
+          ring,
+          translation,
+          { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
+          { x: velocity.x * factor, y: velocity.y * factor, z: velocity.z * factor },
+          { x: spin.x, y: spin.y, z: spin.z },
+        );
+        ring.initialPosition.x *= factor;
+        ring.initialPosition.y *= factor;
+        ring.initialPosition.z *= factor;
+      }
+      let ix = 0;
+      let iz = 0;
+      for (const ring of this.rings) {
+        ix += ring.initialPosition.x;
+        iz += ring.initialPosition.z;
+      }
+      // Initial positions were scaled about the origin. Shift them back so a
+      // later reset still lays the sheet down around the same centre.
+      const shiftX = ix / count;
+      const shiftZ = iz / count;
+      for (const ring of this.rings) {
+        ring.initialPosition.x -= shiftX;
+        ring.initialPosition.z -= shiftZ;
+      }
+      for (const limit of this.limits) {
+        limit.restX *= factor;
+        limit.restY *= factor;
+        limit.restZ *= factor;
+        limit.maxDistance *= factor;
+        limit.minDistance *= factor;
+      }
+    }
+
+    this.plan.opening = opening;
+    this.plan.wire = wire;
+    this.plan.profile = profile;
+    this.plan.slack *= factor;
+    return { factor, cx: cx / MM_TO_M, cz: cz / MM_TO_M };
+  }
+
   get count(): number {
     return this.rings.length;
   }
@@ -254,18 +328,7 @@ export class MailWorld {
       };
       ring.body.resetForces(false);
       ring.body.resetTorques(false);
-      ring.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      ring.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      // Rapier keeps a predicted pose. Clearing it as a kinematic body stops
-      // the next step from launching the ring back toward where it was pulled.
-      if (!ring.anchored) {
-        ring.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
-        ring.body.setNextKinematicTranslation(translation);
-        ring.body.setNextKinematicRotation(ring.initialRotation);
-      }
-      ring.body.setTranslation(translation, true);
-      ring.body.setRotation(ring.initialRotation, true);
-      if (!ring.anchored) ring.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      this.writeBody(ring, translation, ring.initialRotation, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
       const state = this.states[i];
       state.x = translation.x;
       state.y = translation.y;
@@ -281,6 +344,30 @@ export class MailWorld {
       state.wy = 0;
       state.wz = 0;
     }
+  }
+
+  /** Write a pose and clear Rapier's predicted motion so the next step stays there. */
+  private writeBody(
+    ring: SimRing,
+    translation: { x: number; y: number; z: number },
+    rotation: { x: number; y: number; z: number; w: number },
+    linvel: { x: number; y: number; z: number },
+    angvel: { x: number; y: number; z: number },
+  ): void {
+    ring.body.resetForces(false);
+    ring.body.resetTorques(false);
+    ring.body.setLinvel(linvel, true);
+    ring.body.setAngvel(angvel, true);
+    if (!ring.anchored) {
+      ring.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+      ring.body.setNextKinematicTranslation(translation);
+      ring.body.setNextKinematicRotation(rotation);
+    }
+    ring.body.setTranslation(translation, true);
+    ring.body.setRotation(rotation, true);
+    if (!ring.anchored) ring.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    ring.body.setLinvel(linvel, true);
+    ring.body.setAngvel(angvel, true);
   }
 
   dispose(): void {

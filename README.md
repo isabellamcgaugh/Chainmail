@@ -37,9 +37,9 @@ If the terminal says the address is already in use, the page is already running.
 
 The specimen is a loose rectangular sheet lying on a flat surface. Nothing is pinned down. Click a ring and drag to pick the sheet up. Drag upward to lift it off the surface. A corner comes up while the rest hangs from it. Let go and the sheet falls, meets the floor, and settles. Scroll to zoom. Right-click and drag to look around. **Rotate** makes the left mouse button orbit the camera instead of grabbing a ring. **Pause** freezes the rings and leaves the camera free. **Play** continues. **Reset** lays the same sheet flat again without changing the sliders.
 
-**Ring size** is the inner diameter. It keeps the current aspect ratio, so the wire thickness changes with it, and the sheet is rewoven with more rings when the rings get smaller, or fewer when they get larger. The patch of mail stays about the same size, so the difference in ring size stays visible. Very small rings are limited to a little over a hundred simulated links. If that would shrink the patch, a short note says so.
+**Ring size** is the inner diameter. It keeps the current aspect ratio, so the wire thickness changes with it. The number of rings stays the same. The sheet stays where you left it and grows or shrinks in place, so a fold or a lift is still there after you move a slider. **Wire thickness** and **aspect ratio** do the same: they change the rings that are already on screen instead of laying the sheet flat again.
 
-**Wire thickness** keeps the ring size and changes how much room the rings have to tilt. **Aspect ratio** is inner diameter divided by wire thickness. Moving it changes the wire and leaves the ring size alone. The three controls stay in step. A combination that cannot be linked is refused, and the last good sheet stays on screen.
+**Wire thickness** keeps the inner diameter and changes the metal. **Aspect ratio** is inner diameter divided by wire thickness. Moving it changes the wire and leaves the ring size alone. The three controls stay in step, and the sliders stop at sizes that cannot be linked.
 
 ## What the model does
 
