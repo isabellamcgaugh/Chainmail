@@ -56,6 +56,8 @@ export const DEFAULT_TUNING: PhysicsTuning = {
 
 /** Caps so one step cannot spin a ring through its neighbour. */
 const MAX_LINEAR_SPEED = 0.055;
+/** How fast a grabbed sheet may follow the cursor, in metres per second. */
+const CARRY_SPEED = 0.9;
 const MAX_RIM_SPEED = 0.03;
 
 /** Spring constants. Displacements are metres inside the solver. */
@@ -194,76 +196,13 @@ export class MailWorld {
   }
 
   /**
-   * Grow or shrink the rings where they already are.
-   * The sheet is not rebuilt and does not return to the floor.
-   * Heights are measured from the floor. The patch stays centred where it sits.
+   * Change the size of each ring without moving the sheet.
+   * Centres, spacing, and the current pose stay where they are.
    */
-  scaleTo(opening: number, wire: number): { factor: number; cx: number; cz: number } {
-    const profile = makeProfile("circular", opening, wire);
-    const oldRadius = this.plan.profile.radius;
-    const factor = oldRadius > 1e-6 ? profile.radius / oldRadius : 1;
-    let cx = 0;
-    let cz = 0;
-    for (const ring of this.rings) {
-      const position = ring.body.translation();
-      cx += position.x;
-      cz += position.z;
-    }
-    const count = this.rings.length || 1;
-    cx /= count;
-    cz /= count;
-
-    if (factor !== 1) {
-      for (let i = 0; i < this.rings.length; i++) {
-        const ring = this.rings[i];
-        const position = ring.body.translation();
-        const translation = {
-          x: cx + (position.x - cx) * factor,
-          y: position.y * factor,
-          z: cz + (position.z - cz) * factor,
-        };
-        const rotation = ring.body.rotation();
-        const velocity = ring.body.linvel();
-        const spin = ring.body.angvel();
-        this.writeBody(
-          ring,
-          translation,
-          { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
-          { x: velocity.x * factor, y: velocity.y * factor, z: velocity.z * factor },
-          { x: spin.x, y: spin.y, z: spin.z },
-        );
-        ring.initialPosition.x *= factor;
-        ring.initialPosition.y *= factor;
-        ring.initialPosition.z *= factor;
-      }
-      let ix = 0;
-      let iz = 0;
-      for (const ring of this.rings) {
-        ix += ring.initialPosition.x;
-        iz += ring.initialPosition.z;
-      }
-      // Initial positions were scaled about the origin. Shift them back so a
-      // later reset still lays the sheet down around the same centre.
-      const shiftX = ix / count;
-      const shiftZ = iz / count;
-      for (const ring of this.rings) {
-        ring.initialPosition.x -= shiftX;
-        ring.initialPosition.z -= shiftZ;
-      }
-      for (const limit of this.limits) {
-        limit.restX *= factor;
-        limit.restY *= factor;
-        limit.restZ *= factor;
-        limit.maxDistance *= factor;
-        limit.minDistance *= factor;
-      }
-    }
-
+  scaleTo(opening: number, wire: number): void {
     this.plan.opening = opening;
     this.plan.wire = wire;
-    this.plan.profile = profile;
-    this.plan.slack *= factor;
-    return { factor, cx: cx / MM_TO_M, cz: cz / MM_TO_M };
+    this.plan.profile = makeProfile("circular", opening, wire);
   }
 
   get count(): number {
@@ -309,11 +248,13 @@ export class MailWorld {
       slot.z = p.z;
       this.starts[i] = slot;
     }
-    if (grab && !this.rings[grab.index]?.anchored) this.applyPull(grab);
+    const carrying = grab !== null && !this.rings[grab.index]?.anchored;
+    if (carrying && grab) this.applyPull(grab);
     this.world.step();
     this.readStates();
     this.contacts.relax(this.states, this.limits, this.tuning.dt, this.tuning.iterations);
     this.separateRings();
+    if (carrying && grab) this.carrySheet(grab);
     this.supportFloor();
     this.writeStates();
   }
@@ -400,6 +341,39 @@ export class MailWorld {
       state.wx = w.x;
       state.wy = w.y;
       state.wz = w.z;
+    }
+  }
+
+  /**
+   * Move every ring with the cursor. The sheet keeps its shape, so it can be
+   * lifted and slid, then dropped when the grab ends.
+   */
+  private carrySheet(grab: Grab): void {
+    const state = this.states[grab.index];
+    if (!state || state.anchored) return;
+    const quat = { x: state.qx, y: state.qy, z: state.qz, w: state.qw };
+    const local = {
+      x: grab.localPoint.x * MM_TO_M,
+      y: grab.localPoint.y * MM_TO_M,
+      z: grab.localPoint.z * MM_TO_M,
+    };
+    const point = add({ x: state.x, y: state.y, z: state.z }, quatRotate(quat, local));
+    let dx = grab.target.x * MM_TO_M - point.x;
+    let dy = grab.target.y * MM_TO_M - point.y;
+    let dz = grab.target.z * MM_TO_M - point.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const maxStep = CARRY_SPEED * this.tuning.dt;
+    if (dist > maxStep && dist > 1e-8) {
+      const scaleBy = maxStep / dist;
+      dx *= scaleBy;
+      dy *= scaleBy;
+      dz *= scaleBy;
+    }
+    for (const ring of this.states) {
+      if (ring.anchored) continue;
+      ring.x += dx;
+      ring.y += dy;
+      ring.z += dz;
     }
   }
 

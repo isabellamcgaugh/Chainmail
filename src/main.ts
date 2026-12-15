@@ -168,25 +168,8 @@ function rescale(): void {
     commit(true);
     return;
   }
-  const scaled = world.scaleTo(params.opening, params.wire);
+  world.scaleTo(params.opening, params.wire);
   view.resizeRings(plan.profile.radius, plan.profile.wireRadius);
-  if (grab && scaled.factor !== 1) {
-    const factor = scaled.factor;
-    grab = {
-      index: grab.index,
-      localPoint: {
-        x: grab.localPoint.x * factor,
-        y: grab.localPoint.y * factor,
-        z: grab.localPoint.z * factor,
-      },
-      target: {
-        x: scaled.cx + (grab.target.x - scaled.cx) * factor,
-        y: grab.target.y * factor,
-        z: scaled.cz + (grab.target.z - scaled.cz) * factor,
-      },
-    };
-    view.beginGrabPlane(grab.target);
-  }
   view.sync(world);
   clearWarning();
 }

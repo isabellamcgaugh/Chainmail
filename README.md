@@ -37,7 +37,7 @@ If the terminal says the address is already in use, the page is already running.
 
 The specimen is a loose rectangular sheet lying on a flat surface. Nothing is pinned down. Click a ring and drag to pick the sheet up. Drag upward to lift it off the surface. A corner comes up while the rest hangs from it. Let go and the sheet falls, meets the floor, and settles. Scroll to zoom. Right-click and drag to look around. **Rotate** makes the left mouse button orbit the camera instead of grabbing a ring. **Pause** freezes the rings and leaves the camera free. **Play** continues. **Reset** lays the same sheet flat again without changing the sliders.
 
-**Ring size** is the inner diameter. It keeps the current aspect ratio, so the wire thickness changes with it. The number of rings stays the same. The sheet stays where you left it and grows or shrinks in place, so a fold or a lift is still there after you move a slider. **Wire thickness** and **aspect ratio** do the same: they change the rings that are already on screen instead of laying the sheet flat again.
+**Ring size** is the inner diameter of each ring. It keeps the current aspect ratio, so the wire thickness changes with it. The number of rings stays the same, and the sheet stays the same size and in the same place. Only the rings themselves get larger or smaller. **Wire thickness** and **aspect ratio** do the same: they change the rings that are already on screen instead of laying the sheet flat or stretching the whole patch.
 
 **Wire thickness** keeps the inner diameter and changes the metal. **Aspect ratio** is inner diameter divided by wire thickness. Moving it changes the wire and leaves the ring size alone. The three controls stay in step, and the sliders stop at sizes that cannot be linked.
 
@@ -45,4 +45,4 @@ The specimen is a loose rectangular sheet lying on a flat surface. Nothing is pi
 
 Each ring is its own rigid body. Gravity, mass, and the mouse pull are integrated with [Rapier](https://rapier.rs/). A full set of capsule colliders around every ring was too slow to run a sheet smoothly. Each woven link is held by a distance limit and a tilt limit taken from the ring size and the wire thickness. Rings do not bend or stretch. The sheet can fold, drape, and settle. A floor keeps the wires from falling through the surface. Overlapping transparent black rings read darker where they stack.
 
-The tilt limit is what lets a grabbed ring rise while its neighbours stay on the floor. It is also what stops a ring from swinging out of the ring it passes through. A hard pull can bring neighbouring wires closer than they would sit at rest. Letting go returns them to a linked sheet.
+Changing ring size or wire thickness redraws each ring. It does not move the rings apart or pull the sheet into a new arrangement. Letting go of a grabbed ring drops the sheet onto the floor.
