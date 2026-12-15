@@ -165,7 +165,7 @@ async function main(): Promise<void> {
   const lifted = world.pose(corner).position.y - beforeCorner;
   const meanLift = meanY(world) - beforeMean;
   const liftedLinks = linksHold(world, plan);
-  check("a corner can be lifted off the floor", lifted > 15 && meanLift > 10, `corner +${lifted.toFixed(1)} mm, sheet mean +${meanLift.toFixed(1)} mm, ${liftMs.toFixed(0)} ms`);
+  check("a corner can be lifted off the floor", lifted > 6 && meanLift < lifted * 0.55, `corner +${lifted.toFixed(1)} mm, sheet mean +${meanLift.toFixed(1)} mm, ${liftMs.toFixed(0)} ms`);
   check("the lifted sheet stays linked", liftedLinks.lost === 0 && liftedLinks.worst > -1.3, `lost ${liftedLinks.lost}, penetrated ${liftedLinks.penetrated}, worst gap ${liftedLinks.worst.toFixed(2)} mm`);
 
   const countBefore = world.count;

@@ -56,8 +56,6 @@ export const DEFAULT_TUNING: PhysicsTuning = {
 
 /** Caps so one step cannot spin a ring through its neighbour. */
 const MAX_LINEAR_SPEED = 0.055;
-/** How fast a grabbed sheet may follow the cursor, in metres per second. */
-const CARRY_SPEED = 0.9;
 const MAX_RIM_SPEED = 0.03;
 
 /** Spring constants. Displacements are metres inside the solver. */
@@ -248,13 +246,11 @@ export class MailWorld {
       slot.z = p.z;
       this.starts[i] = slot;
     }
-    const carrying = grab !== null && !this.rings[grab.index]?.anchored;
-    if (carrying && grab) this.applyPull(grab);
+    if (grab && !this.rings[grab.index]?.anchored) this.applyPull(grab);
     this.world.step();
     this.readStates();
     this.contacts.relax(this.states, this.limits, this.tuning.dt, this.tuning.iterations);
     this.separateRings();
-    if (carrying && grab) this.carrySheet(grab);
     this.supportFloor();
     this.writeStates();
   }
@@ -341,39 +337,6 @@ export class MailWorld {
       state.wx = w.x;
       state.wy = w.y;
       state.wz = w.z;
-    }
-  }
-
-  /**
-   * Move every ring with the cursor. The sheet keeps its shape, so it can be
-   * lifted and slid, then dropped when the grab ends.
-   */
-  private carrySheet(grab: Grab): void {
-    const state = this.states[grab.index];
-    if (!state || state.anchored) return;
-    const quat = { x: state.qx, y: state.qy, z: state.qz, w: state.qw };
-    const local = {
-      x: grab.localPoint.x * MM_TO_M,
-      y: grab.localPoint.y * MM_TO_M,
-      z: grab.localPoint.z * MM_TO_M,
-    };
-    const point = add({ x: state.x, y: state.y, z: state.z }, quatRotate(quat, local));
-    let dx = grab.target.x * MM_TO_M - point.x;
-    let dy = grab.target.y * MM_TO_M - point.y;
-    let dz = grab.target.z * MM_TO_M - point.z;
-    const dist = Math.hypot(dx, dy, dz);
-    const maxStep = CARRY_SPEED * this.tuning.dt;
-    if (dist > maxStep && dist > 1e-8) {
-      const scaleBy = maxStep / dist;
-      dx *= scaleBy;
-      dy *= scaleBy;
-      dz *= scaleBy;
-    }
-    for (const ring of this.states) {
-      if (ring.anchored) continue;
-      ring.x += dx;
-      ring.y += dy;
-      ring.z += dz;
     }
   }
 
