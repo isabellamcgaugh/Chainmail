@@ -3,15 +3,6 @@ import { RingContacts, type LinkLimit, type RigidState } from "./contacts.ts";
 import { add, quatIdentity, quatRotate, sub, type Quat, type Vec3 } from "./math.ts";
 import type { SpecimenPlan } from "./layout.ts";
 
-/**
- * Fixed physics step. The specimen is integrated at 120 Hz.
- * Lengths inside Rapier are metres. The rest of the laboratory stays in millimetres.
- *
- * Rapier integrates gravity, damping, and the mouse pull on each rigid ring.
- * A full set of capsule colliders was too slow for a sheet of thin rings, so
- * each woven link is held by a distance limit and a tilt limit instead.
- * Rings stay rigid. This is an approximate educational model.
- */
 export const FIXED_TIMESTEP = 1 / 120;
 const MM_TO_M = 0.001;
 const STEEL_DENSITY = 7850;
@@ -31,7 +22,6 @@ export interface PhysicsTuning {
   ccd: boolean;
   ccdSubsteps: number;
   contactSkinMm: number;
-  /** Extra centre distance allowed between a linked pair, in millimetres. */
   linkSlackMm: number;
 }
 
@@ -53,21 +43,16 @@ export const DEFAULT_TUNING: PhysicsTuning = {
   linkSlackMm: 5,
 };
 
-/** Caps so one step cannot spin a ring through its neighbour. */
 const MAX_LINEAR_SPEED = 0.055;
 const MAX_RIM_SPEED = 0.03;
 
-/** Spring constants. Displacements are metres inside the solver. */
 export const PULL_STIFFNESS = 3600;
 export const PULL_DAMPING = 46;
-/** Strong enough to lift a corner, and the rings that hang from it, off the floor. */
 export const PULL_MAX_ACCEL = 90;
 
 export interface Grab {
   index: number;
-  /** Point on the ring, in that rigid body's local space, in millimetres. */
   localPoint: Vec3;
-  /** World-space point the grab is pulled toward, in millimetres. */
   target: Vec3;
 }
 
@@ -82,10 +67,6 @@ interface SimRing {
   iiz: number;
 }
 
-/**
- * One Rapier world for a single chainmail specimen.
- * Created with the specimen and destroyed when the specimen is rebuilt.
- */
 export class MailWorld {
   readonly world: RAPIER.World;
   readonly plan: SpecimenPlan;
@@ -102,8 +83,6 @@ export class MailWorld {
 
   constructor(plan: SpecimenPlan, tuning: Partial<PhysicsTuning> = {}) {
     this.plan = plan;
-    // A sheet needs a little freedom to tilt as it folds. A chain stays
-    // clearer when each ring keeps the angle it was woven at.
     const longChain = plan.weave !== "european-4" && plan.links.length > 2;
     this.orientKeep = plan.weave === "european-4" ? 0.96 : 0.985;
     this.spinKeep = longChain ? 0.2 : 0.22;
@@ -164,8 +143,6 @@ export class MailWorld {
 
     this.contacts = new RingContacts();
     const european = plan.weave === "european-4";
-    // Clearance between the wires sets how far a link may open and tilt.
-    // Thicker wire leaves less slack, so the same weave moves less freely.
     const slack = Math.max(0, plan.slack);
     const extra = european ? Math.min(0.35, Math.max(0.05, slack * 0.28)) : 0.16;
     const tilt = european ? Math.min(0.5, Math.max(0.22, 0.18 + slack * 0.4)) : 0.26;
@@ -204,7 +181,6 @@ export class MailWorld {
     return this.rings[index].body.mass();
   }
 
-  /** Pose in millimetres and a unit quaternion. */
   pose(index: number): { position: Vec3; rotation: Quat } {
     const body = this.rings[index].body;
     const position = body.translation();
@@ -215,7 +191,6 @@ export class MailWorld {
     };
   }
 
-  /** Fastest free ring, in millimetres per second. */
   maxSpeed(): number {
     let max = 0;
     for (const ring of this.rings) {
@@ -272,7 +247,6 @@ export class MailWorld {
     }
   }
 
-  /** Write a pose and clear Rapier's predicted motion so the next step stays there. */
   private writeBody(
     ring: SimRing,
     translation: { x: number; y: number; z: number },
@@ -329,7 +303,6 @@ export class MailWorld {
     }
   }
 
-  /** Push rings apart when their centres occupy the same point. Linked pairs are left to the weave limits. */
   private separateRings(): void {
     const count = this.states.length;
     if (count < 2) return;
@@ -386,7 +359,6 @@ export class MailWorld {
     }
   }
 
-  /** Keep every wire on or above the floor at y = 0. */
   private supportFloor(): void {
     const radius = this.plan.profile.radius * MM_TO_M;
     const wire = this.plan.profile.wireRadius * MM_TO_M;
@@ -410,8 +382,6 @@ export class MailWorld {
       const ring = this.rings[i];
       const state = this.states[i];
       if (!ring.anchored) {
-        // Keep the woven angle. The rings may swing, but they do not tumble
-        // through one another: each orientation is pulled back toward the weave.
         const keep = this.orientKeep;
         const twist = 1 - keep;
         let ix = ring.initialRotation.x;
@@ -436,8 +406,6 @@ export class MailWorld {
         state.wx *= this.spinKeep;
         state.wy *= this.spinKeep;
         state.wz *= this.spinKeep;
-        // Rapier already applied gravity and the mouse force. Only change the
-        // velocity by how far the weave and the floor then moved the ring.
         state.vx += (state.x - state.sx) / this.tuning.dt;
         state.vy += (state.y - state.sy) / this.tuning.dt;
         state.vz += (state.z - state.sz) / this.tuning.dt;

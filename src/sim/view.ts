@@ -6,10 +6,6 @@ import type { SpecimenPlan } from "./layout.ts";
 const BACKGROUND = 0xf7f6f2;
 const GRID = 0xd8d8d5;
 
-/**
- * Orthographic view of one chainmail specimen.
- * Camera motion never writes back into the physics world.
- */
 export class SpecimenView {
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -23,7 +19,6 @@ export class SpecimenView {
   private geometry: THREE.BufferGeometry | null = null;
   private width = 1;
   private height = 1;
-  /** Angled view down onto the floor, so the weave and its thickness are both visible. */
   private theta = 0.62;
   private phi = 0.96;
   private readonly radius = 420;
@@ -66,10 +61,6 @@ export class SpecimenView {
     this.geometry = geometry;
   }
 
-  /**
-   * Frame the sheet on the floor. Pass false to keep the present millimetre
-   * scale, so a change in ring size stays visible.
-   */
   frame(plan: SpecimenPlan, refit: boolean): void {
     if (!refit) return;
     let minX = Infinity;

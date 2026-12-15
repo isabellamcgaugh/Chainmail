@@ -21,7 +21,6 @@ const MIN_OPENING = 3;
 const MAX_OPENING = 20;
 const MIN_WIRE = 0.5;
 const MAX_WIRE = 3;
-/** Below this, the opening is too tight for a circular ring to pass through another. */
 const MIN_ASPECT = 3.2;
 
 const openingRange = document.querySelector<HTMLInputElement>("#opening")!;
@@ -39,7 +38,6 @@ const resetSpecimen = document.querySelector<HTMLButtonElement>("#reset-specimen
 const resetParameters = document.querySelector<HTMLButtonElement>("#reset-parameters")!;
 
 let params: Params = { ...DEFAULTS };
-/** Inner diameter divided by wire. Ring size keeps this, instead of the rounded wire. */
 let keptAspect = DEFAULTS.opening / DEFAULTS.wire;
 let plan: SpecimenPlan | null = null;
 let world: MailWorld | null = null;
@@ -68,7 +66,6 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Ring size keeps the current aspect ratio, and scales the wire with it. */
 function setRingSize(opening: number): void {
   const aspect = aspectRatio();
   const minOpen = Math.max(MIN_OPENING, MIN_WIRE * aspect);
@@ -78,7 +75,6 @@ function setRingSize(opening: number): void {
   params.wire = round1(clamp(next / aspect, MIN_WIRE, MAX_WIRE));
 }
 
-/** Wire thickness keeps the ring size fixed. */
 function setWire(wire: number): void {
   const minWire = Math.max(MIN_WIRE, params.opening / (MAX_OPENING / MIN_WIRE));
   const maxWire = Math.min(MAX_WIRE, params.opening / MIN_ASPECT);
@@ -86,7 +82,6 @@ function setWire(wire: number): void {
   keptAspect = params.opening / params.wire;
 }
 
-/** Aspect ratio keeps the ring size fixed and changes the wire. */
 function setAspect(aspect: number): void {
   const minAspect = Math.max(MIN_ASPECT, params.opening / MAX_WIRE);
   const maxAspect = params.opening / MIN_WIRE;
@@ -168,11 +163,6 @@ function commit(refit: boolean): void {
   adopt(next, refit);
 }
 
-/**
- * Weave a new linked sheet for these dimensions.
- * Smaller rings are added, and larger rings are removed, so every neighbour
- * still passes through the rings around it. The camera stays where it is.
- */
 function rescale(): void {
   commit(false);
 }

@@ -38,25 +38,19 @@ export interface SpecimenPlan {
   profile: RingProfile;
   rings: PlacedRing[];
   links: Array<[number, number]>;
-  /** Smallest gap between linked wire surfaces, in millimetres. */
   slack: number;
-  /** Columns and rows of the European 4-in-1 sheet. */
   cols: number;
   rows: number;
-  /** The sheet was shrunk so the ring count stays within what the solver can move smoothly. */
   reduced: boolean;
 }
 
-/** Overall size the sheet tries to keep, in millimetres, as the rings change. */
 const SHEET_WIDTH = 72;
 const SHEET_DEPTH = 40;
-/** Above this, smaller rings are shown on a smaller patch instead of a frozen page. */
 const MAX_RINGS = 108;
 
 const MIN_SLACK = 0.1;
 const cache = new Map<string, SpecimenPlan | null>();
 
-/** Last rejected search, so a failed weave can explain itself during tests. */
 export let lastLayoutFailure = "";
 
 export function buildSpecimen(
@@ -477,10 +471,6 @@ function finish(
   return { weave, shape, opening, wire, profile, rings: centered, links, slack, cols: 0, rows: 0, reduced: false };
 }
 
-/**
- * A loose European 4-in-1 sheet of circular rings, lying flat.
- * Ring count follows the weave spacing so the patch stays about the same size.
- */
 export function buildCircularSheet(opening: number, wire: number): SpecimenPlan | null {
   const key = `sheet|${opening.toFixed(2)}|${wire.toFixed(2)}`;
   const cached = cache.get(key);
@@ -569,7 +559,6 @@ function chooseGrid(xStep: number, yStep: number, radius: number): { cols: numbe
   return { cols, rows, reduced: kept < wanted * 0.8 };
 }
 
-/** Turn the vertical weave onto the floor and rest every wire on y = 0. */
 function seatOnFloor(rings: PlacedRing[], radius: number, wireRadius: number): PlacedRing[] {
   const flatTurn = quatAxisAngle(1, 0, 0, -Math.PI / 2);
   return rings.map((ring) => {

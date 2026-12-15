@@ -1,14 +1,5 @@
 import { quatNormalize, type Quat } from "./math.ts";
 
-/**
- * Link constraints for rigid rings.
- *
- * Each ring is a Rapier rigid body with its own mass and inertia. Rapier's
- * capsule pipeline could not run a sheet of thin rings in real time, so the
- * woven connections are held here: each link has a maximum centre distance
- * and a limit on how far that direction may tilt. Rings stay rigid. This is
- * an approximate educational model, not a certified contact solver.
- */
 export interface RigidState {
   x: number;
   y: number;
@@ -37,12 +28,10 @@ export interface LinkLimit {
   a: number;
   b: number;
   maxDistance: number;
-  /** Woven offset from A to B, in metres. The link may tilt away from this, but not freely. */
   restX: number;
   restY: number;
   restZ: number;
   maxAngle: number;
-  /** Centres may not collapse closer than this. Zero disables the floor. */
   minDistance: number;
 }
 
@@ -104,7 +93,6 @@ export class RingContacts {
     }
   }
 
-  /** Hard cap so a missed impulse cannot walk a ring out of its link. */
   private projectLimits(states: RigidState[], links: LinkLimit[]): void {
     for (const link of links) {
       const a = states[link.a];
@@ -213,8 +201,6 @@ export class RingContacts {
     const w = a.invMass + b.invMass + ang;
     if (w < 1e-12) return;
 
-    // Cancel velocity into the constraint. Position correction removes the overlap,
-    // so the impulse does not add a separating speed of its own.
     let j = 0;
     if (tension) {
       if (relN > 0) j = relN / w;

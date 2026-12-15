@@ -18,7 +18,6 @@ export interface RingPose {
 export interface LinkReport {
   linked: boolean;
   crossings: number;
-  /** Minimum distance between the two centerlines, in millimetres. */
   clearance: number;
 }
 
@@ -30,10 +29,6 @@ export function worldPoints(pose: RingPose, local: Vec3[]): Vec3[] {
   return local.map((point) => worldPoint(pose, point));
 }
 
-/**
- * Plane-crossing test. A closed centerline links a planar ring when it passes
- * through that ring's interior an odd number of times.
- */
 export function isLinked(profile: RingProfile, a: RingPose, b: RingPose, samples = profile.visual): boolean {
   return countCrossings(profile, a, b, samples) % 2 === 1;
 }

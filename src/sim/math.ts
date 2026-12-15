@@ -78,7 +78,6 @@ export function quatAxisAngle(ax: number, ay: number, az: number, angle: number)
   return { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: Math.cos(h) };
 }
 
-/** Hamilton product. `quatMul(a, b)` applies `b` first, then `a`. */
 export function quatMul(a: Quat, b: Quat): Quat {
   return {
     x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
@@ -103,7 +102,6 @@ export function quatRotate(q: Quat, p: Vec3): Vec3 {
   };
 }
 
-/** Shortest rotation taking a unit vector `from` onto a unit vector `to`. */
 export function quatFromTo(from: Vec3, to: Vec3): Quat {
   const d = clamp(dot(from, to), -1, 1);
   if (d > 0.999999) return quatIdentity();

@@ -11,18 +11,12 @@ export const SHAPES: { id: ShapeId; label: string }[] = [
 
 export interface RingProfile {
   shape: ShapeId;
-  /** Minimum internal opening, in millimetres. A circle's inner diameter. */
   opening: number;
-  /** Wire diameter, in millimetres. */
   wire: number;
   wireRadius: number;
-  /** Largest distance from the local origin to the centerline. */
   radius: number;
-  /** Closed centerline used for capsule colliders. The last point is not repeated. */
   collision: Vec3[];
-  /** Denser closed centerline used for linking tests and the swept mesh. */
   visual: Vec3[];
-  /** Approximate steel volume, mm³, from the centerline length. */
   volume: number;
 }
 
@@ -79,7 +73,6 @@ function denseCenterline(shape: ShapeId, opening: number, wireRadius: number, co
   return roundedRegularPolygon(3, inradius, inradius * 0.62, 14);
 }
 
-/** Superellipse |x/a|^n + |y/b|^n = 1, sampled uniformly in angle. */
 function superellipse(a: number, b: number, n: number, count: number): Vec3[] {
   const points: Vec3[] = [];
   const exp = 2 / n;
@@ -94,10 +87,6 @@ function superellipse(a: number, b: number, n: number, count: number): Vec3[] {
   return points;
 }
 
-/**
- * Closed rounded regular polygon in the local XY plane.
- * `inradius` is the distance from the center to each flat side.
- */
 function roundedRegularPolygon(
   sides: number,
   inradius: number,
