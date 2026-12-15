@@ -6,25 +6,6 @@ import type { SpecimenPlan } from "./layout.ts";
 const BACKGROUND = 0xf7f6f2;
 const GRID = 0xd8d8d5;
 
-class PolylineCurve extends THREE.Curve<THREE.Vector3> {
-  private readonly points: Vec3[];
-
-  constructor(points: Vec3[]) {
-    super();
-    this.points = points;
-  }
-
-  override getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
-    const count = this.points.length;
-    const scaled = (((t % 1) + 1) % 1) * count;
-    const index = Math.floor(scaled) % count;
-    const frac = scaled - Math.floor(scaled);
-    const a = this.points[index];
-    const b = this.points[(index + 1) % count];
-    return target.set(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac, a.z + (b.z - a.z) * frac);
-  }
-}
-
 /**
  * Orthographic view of one chainmail specimen.
  * Camera motion never writes back into the physics world.
@@ -37,15 +18,18 @@ export class SpecimenView {
   private readonly pointer = new THREE.Vector2();
   private readonly plane = new THREE.Plane();
   private readonly material: THREE.MeshBasicMaterial;
-  private meshes: THREE.Mesh[] = [];
+  private readonly dummy = new THREE.Object3D();
+  private mail: THREE.InstancedMesh | null = null;
+  private geometry: THREE.BufferGeometry | null = null;
   private width = 1;
   private height = 1;
-  private theta = 0.36;
-  private phi = 1.48;
+  /** Angled view down onto the floor, so the weave and its thickness are both visible. */
+  private theta = 0.62;
+  private phi = 0.96;
   private readonly radius = 420;
   private readonly target = new THREE.Vector3();
-  private viewHeight = 90;
-  private viewWidth = 90;
+  private viewHeight = 110;
+  private viewWidth = 130;
 
   constructor(host: HTMLElement) {
     this.scene.background = new THREE.Color(BACKGROUND);
@@ -62,69 +46,72 @@ export class SpecimenView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     host.appendChild(this.renderer.domElement);
 
-    this.scene.add(makeGrid(280, 10, "xy", -36));
-    this.scene.add(makeGrid(280, 10, "xz", -78));
+    this.scene.add(makeGrid(260, 10, "xz", 0));
     this.resize();
   }
 
   setSpecimen(plan: SpecimenPlan): void {
-    const previous = this.meshes[0]?.geometry;
-    for (const mesh of this.meshes) this.scene.remove(mesh);
-    previous?.dispose();
-    this.meshes = [];
+    if (this.mail) this.scene.remove(this.mail);
+    this.geometry?.dispose();
+    this.mail = null;
 
-    const geometry =
-      plan.shape === "circular"
-        ? new THREE.TorusGeometry(plan.profile.radius, plan.profile.wireRadius, 16, 72)
-        : new THREE.TubeGeometry(new PolylineCurve(plan.profile.visual), 96, plan.profile.wireRadius, 12, true);
-
-    for (let index = 0; index < plan.rings.length; index++) {
-      const mesh = new THREE.Mesh(geometry, this.material);
-      mesh.userData.index = index;
-      mesh.renderOrder = 1;
-      this.scene.add(mesh);
-      this.meshes.push(mesh);
-    }
+    const geometry = new THREE.TorusGeometry(plan.profile.radius, plan.profile.wireRadius, 12, 48);
+    const mesh = new THREE.InstancedMesh(geometry, this.material, plan.rings.length);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = plan.rings.length;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 1;
+    this.scene.add(mesh);
+    this.mail = mesh;
+    this.geometry = geometry;
   }
 
-  /** Frame the current specimen. Pass false to keep the present millimetre scale. */
+  /**
+   * Frame the sheet on the floor. Pass false to keep the present millimetre
+   * scale, so a change in ring size stays visible.
+   */
   frame(plan: SpecimenPlan, refit: boolean): void {
     if (!refit) return;
     let minX = Infinity;
     let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
     const reach = plan.profile.radius + plan.profile.wireRadius;
     for (const ring of plan.rings) {
       minX = Math.min(minX, ring.position.x - reach);
       maxX = Math.max(maxX, ring.position.x + reach);
-      minY = Math.min(minY, ring.position.y - reach);
-      maxY = Math.max(maxY, ring.position.y + reach);
+      minZ = Math.min(minZ, ring.position.z - reach);
+      maxZ = Math.max(maxZ, ring.position.z + reach);
     }
-    this.target.set((minX + maxX) / 2, (minY + maxY) / 2, 0);
-    this.viewHeight = Math.max(36, (maxY - minY) * 1.18);
-    this.viewWidth = Math.max(36, (maxX - minX) * 1.18);
+    this.target.set((minX + maxX) / 2, 6, (minZ + maxZ) / 2);
+    this.viewWidth = Math.max(120, (maxX - minX) * 1.55);
+    this.viewHeight = Math.max(96, (maxZ - minZ) * 1.85);
     this.camera.zoom = 1;
     this.applyFrustum();
   }
 
   sync(world: MailWorld): void {
-    for (let index = 0; index < this.meshes.length; index++) {
+    const mesh = this.mail;
+    if (!mesh) return;
+    for (let index = 0; index < world.count; index++) {
       const pose = world.pose(index);
-      const mesh = this.meshes[index];
-      mesh.position.set(pose.position.x, pose.position.y, pose.position.z);
-      mesh.quaternion.set(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
+      this.dummy.position.set(pose.position.x, pose.position.y, pose.position.z);
+      this.dummy.quaternion.set(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(index, this.dummy.matrix);
     }
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   pick(clientX: number, clientY: number): { index: number; point: Vec3 } | null {
+    if (!this.mail) return null;
     this.setPointer(clientX, clientY);
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hits = this.raycaster.intersectObjects(this.meshes, false);
-    if (hits.length === 0) return null;
+    const hits = this.raycaster.intersectObject(this.mail, false);
     const hit = hits[0];
+    if (!hit || hit.instanceId === undefined) return null;
     return {
-      index: hit.object.userData.index as number,
+      index: hit.instanceId,
       point: { x: hit.point.x, y: hit.point.y, z: hit.point.z },
     };
   }

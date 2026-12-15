@@ -2,6 +2,7 @@ import {
   quatAxisAngle,
   quatIdentity,
   quatMul,
+  quatRotate,
   sub,
   type Quat,
   type Vec3,
@@ -39,7 +40,18 @@ export interface SpecimenPlan {
   links: Array<[number, number]>;
   /** Smallest gap between linked wire surfaces, in millimetres. */
   slack: number;
+  /** Columns and rows of the European 4-in-1 sheet. */
+  cols: number;
+  rows: number;
+  /** The sheet was shrunk so the ring count stays within what the solver can move smoothly. */
+  reduced: boolean;
 }
+
+/** Overall size the sheet tries to keep, in millimetres, as the rings change. */
+const SHEET_WIDTH = 72;
+const SHEET_DEPTH = 40;
+/** Above this, smaller rings are shown on a smaller patch instead of a frozen page. */
+const MAX_RINGS = 108;
 
 const MIN_SLACK = 0.1;
 const cache = new Map<string, SpecimenPlan | null>();
@@ -462,7 +474,128 @@ function finish(
   slack: number,
 ): SpecimenPlan {
   const centered = centerRings(rings);
-  return { weave, shape, opening, wire, profile, rings: centered, links, slack };
+  return { weave, shape, opening, wire, profile, rings: centered, links, slack, cols: 0, rows: 0, reduced: false };
+}
+
+/**
+ * A loose European 4-in-1 sheet of circular rings, lying flat.
+ * Ring count follows the weave spacing so the patch stays about the same size.
+ */
+export function buildCircularSheet(opening: number, wire: number): SpecimenPlan | null {
+  const key = `sheet|${opening.toFixed(2)}|${wire.toFixed(2)}`;
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const profile = makeProfile("circular", opening, wire);
+  const selected = selectEuropean4(profile);
+  if (!selected) {
+    cache.set(key, null);
+    return null;
+  }
+  const grid = chooseGrid(selected.params.xStep, selected.params.yStep, profile.radius);
+  const built = buildEuropean(selected.params, grid.cols, grid.rows);
+  const flat = seatOnFloor(built.rings, profile.radius, profile.wireRadius);
+  const plan: SpecimenPlan = {
+    weave: "european-4",
+    shape: "circular",
+    opening,
+    wire,
+    profile,
+    rings: centerHorizontally(flat),
+    links: built.links,
+    slack: selected.slack,
+    cols: grid.cols,
+    rows: grid.rows,
+    reduced: grid.reduced,
+  };
+  cache.set(key, plan);
+  return plan;
+}
+
+function selectEuropean4(profile: RingProfile): { params: EuropeanParams; slack: number } | null {
+  const candidates = europeanCandidates(profile);
+  const ranked: { params: EuropeanParams; score: number }[] = [];
+  for (const params of candidates) {
+    const built = buildEuropean(params, 4, 4);
+    const assessment = assessPoses(profile, built.poses, built.links, true);
+    ranked.push({
+      params,
+      score: assessment.score + (assessment.missing === 0 && assessment.extra === 0 && assessment.penetrated === 0 ? params.prefer : 0),
+    });
+  }
+  ranked.sort((a, b) => b.score - a.score);
+  let bestFailure = "";
+  for (const candidate of ranked.slice(0, 8)) {
+    const built = buildEuropean(candidate.params, 4, 4);
+    const assessment = assessPoses(profile, built.poses, built.links, false);
+    bestFailure = `european-4 missing=${assessment.missing} extra=${assessment.extra} penetrated=${assessment.penetrated} slack=${assessment.slack.toFixed(3)}`;
+    if (assessment.missing || assessment.extra || assessment.penetrated || assessment.slack < MIN_SLACK) continue;
+    return { params: candidate.params, slack: assessment.slack };
+  }
+  lastLayoutFailure = bestFailure || "european-4 produced no candidates";
+  return null;
+}
+
+function europeanCandidates(profile: RingProfile): EuropeanParams[] {
+  const tilts = [28, 32, 34.6, 38, 44, 52];
+  const xMuls = [1.9, 2.15, 2.35, 2.5, 2.7, 2.95];
+  const yMuls = [0.42, 0.52, 0.62, 0.74, 0.88, 1.05];
+  return product(xMuls, yMuls, tilts).map(([xMul, yMul, tilt]) => ({
+    xStep: profile.radius * xMul,
+    yStep: profile.radius * yMul,
+    tilt: (tilt * Math.PI) / 180,
+    twist: 0,
+    zNest: 0,
+    neighbors: e4Neighbors,
+    prefer: 1000 - Math.abs(tilt - 34.6) * 3 - Math.abs(xMul - 2.5) * 18 - Math.abs(yMul - 0.62) * 24,
+  }));
+}
+
+function chooseGrid(xStep: number, yStep: number, radius: number): { cols: number; rows: number; reduced: boolean } {
+  const across = (length: number, step: number) => Math.max(3, Math.round((length - 2 * radius) / step) + 1);
+  const naturalCols = across(SHEET_WIDTH, xStep);
+  const naturalRows = across(SHEET_DEPTH, yStep);
+  let cols = naturalCols;
+  let rows = naturalRows;
+  while (cols * rows > MAX_RINGS && (cols > 3 || rows > 3)) {
+    if (rows >= cols && rows > 3) rows -= 1;
+    else cols -= 1;
+  }
+  const kept = cols * rows;
+  const wanted = naturalCols * naturalRows;
+  return { cols, rows, reduced: kept < wanted * 0.8 };
+}
+
+/** Turn the vertical weave onto the floor and rest every wire on y = 0. */
+function seatOnFloor(rings: PlacedRing[], radius: number, wireRadius: number): PlacedRing[] {
+  const flatTurn = quatAxisAngle(1, 0, 0, -Math.PI / 2);
+  return rings.map((ring) => {
+    const turned = quatMul(flatTurn, ring.rotation);
+    const position = { x: ring.position.x, y: 0, z: -ring.position.y };
+    const drop = radius * verticalReach(turned) + wireRadius;
+    return {
+      position: { x: position.x, y: drop + 0.2, z: position.z },
+      rotation: turned,
+      anchored: false,
+    };
+  });
+}
+
+function verticalReach(rotation: Quat): number {
+  const xAxis = quatRotate(rotation, { x: 1, y: 0, z: 0 });
+  const yAxis = quatRotate(rotation, { x: 0, y: 1, z: 0 });
+  return Math.hypot(xAxis.y, yAxis.y);
+}
+
+function centerHorizontally(rings: PlacedRing[]): PlacedRing[] {
+  let x = 0;
+  let z = 0;
+  for (const ring of rings) {
+    x += ring.position.x;
+    z += ring.position.z;
+  }
+  const n = rings.length || 1;
+  const offset = { x: x / n, y: 0, z: z / n };
+  return rings.map((ring) => ({ ...ring, position: sub(ring.position, offset) }));
 }
 
 function centerRings(rings: PlacedRing[]): PlacedRing[] {

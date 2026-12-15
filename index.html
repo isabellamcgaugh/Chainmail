@@ -18,30 +18,8 @@
           <h2 id="parameters-title">01 / Parameters</h2>
 
           <div class="field">
-            <span class="label" id="shape-label">Ring shape</span>
-            <div class="shapes" role="group" aria-labelledby="shape-label">
-              <button type="button" data-shape="circular" aria-pressed="true" title="Circular">
-                <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="12" /></svg>
-                <span>Circular</span>
-              </button>
-              <button type="button" data-shape="oval" aria-pressed="false" title="Oval">
-                <svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="24" rx="16" ry="10" /></svg>
-                <span>Oval</span>
-              </button>
-              <button type="button" data-shape="rounded-square" aria-pressed="false" title="Rounded square">
-                <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="10" width="28" height="28" rx="7" /></svg>
-                <span>Rounded square</span>
-              </button>
-              <button type="button" data-shape="rounded-triangle" aria-pressed="false" title="Rounded triangle">
-                <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 9.5c1.2 2.2 7.4 13.2 10.8 19.2 1 1.8-.3 4-2.3 4H15.5c-2 0-3.3-2.2-2.3-4C16.6 22.7 22.8 11.7 24 9.5z" /></svg>
-                <span>Rounded triangle</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="field">
             <div class="field-head">
-              <label for="opening">Inner diameter</label>
+              <label for="opening">Ring size</label>
               <span class="value"><input id="opening-number" type="number" min="3" max="20" step="0.1" value="8" /> mm</span>
             </div>
             <input id="opening" type="range" min="3" max="20" step="0.1" value="8" />
@@ -63,16 +41,6 @@
             <input id="aspect" type="range" step="0.01" value="5.33" />
           </div>
 
-          <div class="field">
-            <label for="weave">Weave pattern</label>
-            <select id="weave">
-              <option value="european-4">European 4-in-1</option>
-              <option value="european-6" disabled>European 6-in-1</option>
-              <option value="japanese-4" disabled>Japanese 4-in-1</option>
-              <option value="chain">Simple alternating-link chain</option>
-            </select>
-          </div>
-
           <button id="reset-parameters" type="button">Reset parameters</button>
           <p id="warning" class="warning" hidden></p>
         </section>
@@ -87,7 +55,7 @@
             <span aria-hidden="true">/</span>
             <button id="reset-specimen" type="button">Reset</button>
           </div>
-          <p class="caption">Click and drag a ring to manipulate the structure. Scroll to zoom.</p>
+          <p class="caption">Click and drag any ring to pick up the material. Release to drop. Scroll to zoom.</p>
         </section>
       </main>
     </div>

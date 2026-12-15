@@ -95,40 +95,6 @@ h2 {
   margin-bottom: 8px;
 }
 
-.shapes {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.shapes button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 4px 6px;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  cursor: pointer;
-}
-
-.shapes button[aria-pressed="true"] { border-color: var(--ink); }
-
-.shapes svg {
-  width: 42px;
-  height: 34px;
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.4;
-}
-
-.shapes span {
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .value { letter-spacing: 0; text-transform: none; }
 
 input[type="number"] {

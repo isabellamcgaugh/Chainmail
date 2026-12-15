@@ -3,41 +3,39 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "./style.css";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { quatConjugate, quatRotate, sub } from "./sim/math.ts";
-import { buildSpecimen, type SpecimenPlan, type WeaveId } from "./sim/layout.ts";
+import { buildCircularSheet, type SpecimenPlan } from "./sim/layout.ts";
 import { FIXED_TIMESTEP, MailWorld, type Grab } from "./sim/physics.ts";
-import type { ShapeId } from "./sim/shapes.ts";
 import { SpecimenView } from "./sim/view.ts";
 
 interface Params {
-  shape: ShapeId;
-  weave: WeaveId;
   opening: number;
   wire: number;
 }
 
 const DEFAULTS: Params = {
-  shape: "circular",
-  weave: "european-4",
   opening: 8,
   wire: 1.5,
 };
 
-const openingLabel = document.querySelector<HTMLLabelElement>('label[for="opening"]')!;
-const aspectLabel = document.querySelector<HTMLLabelElement>('label[for="aspect"]')!;
+const MIN_OPENING = 3;
+const MAX_OPENING = 20;
+const MIN_WIRE = 0.5;
+const MAX_WIRE = 3;
+/** Below this, the opening is too tight for a circular ring to pass through another. */
+const MIN_ASPECT = 3.2;
+
 const openingRange = document.querySelector<HTMLInputElement>("#opening")!;
 const openingNumber = document.querySelector<HTMLInputElement>("#opening-number")!;
 const wireRange = document.querySelector<HTMLInputElement>("#wire")!;
 const wireNumber = document.querySelector<HTMLInputElement>("#wire-number")!;
 const aspectRange = document.querySelector<HTMLInputElement>("#aspect")!;
 const aspectNumber = document.querySelector<HTMLInputElement>("#aspect-number")!;
-const weaveSelect = document.querySelector<HTMLSelectElement>("#weave")!;
 const warning = document.querySelector<HTMLParagraphElement>("#warning")!;
 const viewport = document.querySelector<HTMLDivElement>("#viewport")!;
 const pauseButton = document.querySelector<HTMLButtonElement>("#pause")!;
 const rotateButton = document.querySelector<HTMLButtonElement>("#rotate")!;
 const resetSpecimen = document.querySelector<HTMLButtonElement>("#reset-specimen")!;
 const resetParameters = document.querySelector<HTMLButtonElement>("#reset-parameters")!;
-const shapeButtons = [...document.querySelectorAll<HTMLButtonElement>(".shapes button")];
 
 let params: Params = { ...DEFAULTS };
 let plan: SpecimenPlan | null = null;
@@ -63,27 +61,64 @@ function aspectRatio(): number {
   return params.opening / params.wire;
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Ring size keeps the current aspect ratio, and scales the wire with it. */
+function setRingSize(opening: number): void {
+  const aspect = aspectRatio();
+  const minOpen = Math.max(MIN_OPENING, MIN_WIRE * aspect);
+  const maxOpen = Math.min(MAX_OPENING, MAX_WIRE * aspect);
+  const next = round1(clamp(opening, minOpen, maxOpen));
+  params.opening = next;
+  params.wire = round1(clamp(next / aspect, MIN_WIRE, MAX_WIRE));
+}
+
+/** Wire thickness keeps the ring size fixed. */
+function setWire(wire: number): void {
+  const minWire = Math.max(MIN_WIRE, params.opening / (MAX_OPENING / MIN_WIRE));
+  const maxWire = Math.min(MAX_WIRE, params.opening / MIN_ASPECT);
+  params.wire = round1(clamp(wire, minWire, maxWire));
+}
+
+/** Aspect ratio keeps the ring size fixed and changes the wire. */
+function setAspect(aspect: number): void {
+  const minAspect = Math.max(MIN_ASPECT, params.opening / MAX_WIRE);
+  const maxAspect = params.opening / MIN_WIRE;
+  const next = clamp(aspect, minAspect, maxAspect);
+  params.wire = round1(clamp(params.opening / next, MIN_WIRE, MAX_WIRE));
+}
+
 function syncControls(): void {
-  const circular = params.shape === "circular";
-  openingLabel.textContent = circular ? "Inner diameter" : "Minimum opening";
-  aspectLabel.textContent = circular ? "Aspect ratio" : "Opening-to-wire ratio";
+  const aspect = aspectRatio();
+  const minOpen = Math.max(MIN_OPENING, MIN_WIRE * aspect);
+  const maxOpen = Math.min(MAX_OPENING, MAX_WIRE * aspect);
+  openingRange.min = minOpen.toFixed(1);
+  openingRange.max = maxOpen.toFixed(1);
+  openingNumber.min = minOpen.toFixed(1);
+  openingNumber.max = maxOpen.toFixed(1);
   openingRange.value = params.opening.toFixed(1);
   openingNumber.value = params.opening.toFixed(1);
+
+  const minWire = Math.max(MIN_WIRE, params.opening / (MAX_OPENING / MIN_WIRE));
+  const maxWire = Math.min(MAX_WIRE, params.opening / MIN_ASPECT);
+  wireRange.min = minWire.toFixed(1);
+  wireRange.max = maxWire.toFixed(1);
+  wireNumber.min = minWire.toFixed(1);
+  wireNumber.max = maxWire.toFixed(1);
   wireRange.value = params.wire.toFixed(1);
   wireNumber.value = params.wire.toFixed(1);
-  const minAspect = 3 / params.wire;
-  const maxAspect = 20 / params.wire;
+
+  const minAspect = Math.max(MIN_ASPECT, params.opening / MAX_WIRE);
+  const maxAspect = params.opening / MIN_WIRE;
   aspectRange.min = minAspect.toFixed(2);
   aspectRange.max = maxAspect.toFixed(2);
   aspectNumber.min = minAspect.toFixed(2);
   aspectNumber.max = maxAspect.toFixed(2);
-  const aspect = round2(aspectRatio());
-  aspectRange.value = String(aspect);
-  aspectNumber.value = aspect.toFixed(2);
-  weaveSelect.value = params.weave;
-  for (const button of shapeButtons) {
-    button.setAttribute("aria-pressed", button.dataset.shape === params.shape ? "true" : "false");
-  }
+  const shown = round2(aspectRatio());
+  aspectRange.value = String(shown);
+  aspectNumber.value = shown.toFixed(2);
 }
 
 function showWarning(message: string): void {
@@ -107,14 +142,18 @@ function adopt(next: SpecimenPlan, refit: boolean): void {
   accumulator = 0;
   paused = false;
   pauseButton.textContent = "Pause";
-  clearWarning();
+  if (next.reduced) {
+    showWarning("Very small rings are shown on a smaller sheet so the material can still be moved smoothly.");
+  } else {
+    clearWarning();
+  }
 }
 
 function commit(refit: boolean): void {
-  const next = buildSpecimen(params.weave, params.shape, params.opening, params.wire);
+  const next = buildCircularSheet(params.opening, params.wire);
   if (!next) {
     if (plan) {
-      params = { shape: plan.shape, weave: plan.weave, opening: plan.opening, wire: plan.wire };
+      params = { opening: plan.opening, wire: plan.wire };
       syncControls();
     }
     showWarning("These dimensions cannot form a linked weave. The specimen is unchanged.");
@@ -129,57 +168,42 @@ function readNumber(input: HTMLInputElement, fallback: number): number {
 }
 
 openingRange.addEventListener("input", () => {
-  params.opening = round1(Number(openingRange.value));
+  setRingSize(Number(openingRange.value));
   syncControls();
 });
 openingRange.addEventListener("change", () => commit(false));
 openingNumber.addEventListener("change", () => {
-  params.opening = round1(Math.min(20, Math.max(3, readNumber(openingNumber, params.opening))));
+  setRingSize(readNumber(openingNumber, params.opening));
   syncControls();
   commit(false);
 });
 
 wireRange.addEventListener("input", () => {
-  params.wire = round1(Number(wireRange.value));
+  setWire(Number(wireRange.value));
   syncControls();
 });
 wireRange.addEventListener("change", () => commit(false));
 wireNumber.addEventListener("change", () => {
-  params.wire = round1(Math.min(3, Math.max(0.5, readNumber(wireNumber, params.wire))));
+  setWire(readNumber(wireNumber, params.wire));
   syncControls();
   commit(false);
 });
 
 aspectRange.addEventListener("input", () => {
-  const aspect = Number(aspectRange.value);
-  params.opening = round1(Math.min(20, Math.max(3, aspect * params.wire)));
+  setAspect(Number(aspectRange.value));
   syncControls();
 });
 aspectRange.addEventListener("change", () => commit(false));
 aspectNumber.addEventListener("change", () => {
-  const aspect = Math.min(20 / params.wire, Math.max(3 / params.wire, readNumber(aspectNumber, aspectRatio())));
-  params.opening = round1(Math.min(20, Math.max(3, aspect * params.wire)));
+  setAspect(readNumber(aspectNumber, aspectRatio()));
   syncControls();
   commit(false);
 });
 
-weaveSelect.addEventListener("change", () => {
-  params.weave = weaveSelect.value as WeaveId;
-  commit(true);
-});
-
-for (const button of shapeButtons) {
-  button.addEventListener("click", () => {
-    params.shape = button.dataset.shape as ShapeId;
-    syncControls();
-    commit(false);
-  });
-}
-
 resetParameters.addEventListener("click", () => {
   params = { ...DEFAULTS };
   syncControls();
-  commit(true);
+  commit(false);
 });
 
 pauseButton.addEventListener("click", () => {
@@ -216,8 +240,7 @@ viewport.addEventListener("pointermove", (event) => {
     return;
   }
   const hit = view.pick(event.clientX, event.clientY);
-  const free = hit !== null && !world.anchored(hit.index);
-  viewport.classList.toggle("is-grab", free && !rotateMode);
+  viewport.classList.toggle("is-grab", hit !== null && !rotateMode);
 });
 
 viewport.addEventListener("pointerdown", (event) => {

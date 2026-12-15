@@ -1,6 +1,6 @@
 # LINK / LAB
 
-A single-page laboratory for looking at how the shape and size of steel rings change the way a small piece of chainmail hangs, folds, and moves.
+A single-page laboratory for looking at how the size, thickness, and proportions of circular steel rings change the way a sheet of European 4-in-1 chainmail looks and moves.
 
 The page is a graphic-design research tool. It is an educational model of linked rings, not a certified engineering simulation.
 
@@ -35,12 +35,14 @@ If the terminal says the address is already in use, the page is already running.
 
 ## How to use it
 
-The sheet hangs from its top row. Once it has settled it is taut, so it will not stretch much farther downward. Lift a lower ring, or pull it sideways, and the linked rings follow. Let go and the sheet settles under gravity. Scroll to zoom. Right-click and drag to look around the sheet. **Rotate** makes the left mouse button orbit the camera instead of grabbing a ring. **Pause** freezes the rings and leaves the camera free. **Play** continues. **Reset** hangs the same rings again. **Reset parameters** returns the sliders to the opening size.
+The specimen is a loose rectangular sheet lying on a flat surface. Nothing is pinned down. Click a ring and drag to pick the sheet up. Drag upward to lift it off the surface. A corner comes up while the rest hangs from it. Let go and the sheet falls, meets the floor, and settles. Scroll to zoom. Right-click and drag to look around. **Rotate** makes the left mouse button orbit the camera instead of grabbing a ring. **Pause** freezes the rings and leaves the camera free. **Play** continues. **Reset** lays the same sheet flat again without changing the sliders.
 
-European 6-in-1 and Japanese 4-in-1 stay unavailable. A correctly linked arrangement could not be built for those patterns at these sizes, so they are not offered as working specimens.
+**Ring size** is the inner diameter. It keeps the current aspect ratio, so the wire thickness changes with it, and the sheet is rewoven with more rings when the rings get smaller, or fewer when they get larger. The patch of mail stays about the same size, so the difference in ring size stays visible. Very small rings are limited to a little over a hundred simulated links. If that would shrink the patch, a short note says so.
+
+**Wire thickness** keeps the ring size and changes how much room the rings have to tilt. **Aspect ratio** is inner diameter divided by wire thickness. Moving it changes the wire and leaves the ring size alone. The three controls stay in step. A combination that cannot be linked is refused, and the last good sheet stays on screen.
 
 ## What the model does
 
-Each ring is its own rigid body. Gravity, mass, and the mouse pull are integrated with [Rapier](https://rapier.rs/). A full set of capsule colliders around every ring was too slow to run a sheet smoothly, and thin rings tunneled through one another. The woven links are held instead by a distance limit and a tilt limit taken from the same centerline used to draw the ring. Rings do not stretch. Overlapping transparent black rings read darker where they stack.
+Each ring is its own rigid body. Gravity, mass, and the mouse pull are integrated with [Rapier](https://rapier.rs/). A full set of capsule colliders around every ring was too slow to run a sheet smoothly. Each woven link is held by a distance limit and a tilt limit taken from the ring size and the wire thickness. Rings do not bend or stretch. The sheet can fold, drape, and settle. A floor keeps the wires from falling through the surface. Overlapping transparent black rings read darker where they stack.
 
-Changing the inner opening, the wire thickness, or the aspect ratio rebuilds the sheet. A thicker wire leaves less clearance. If a combination cannot be linked, the last good sheet stays on screen and a short warning appears.
+The tilt limit is what lets a grabbed ring rise while its neighbours stay on the floor. It is also what stops a ring from swinging out of the ring it passes through. A hard pull can bring neighbouring wires closer than they would sit at rest. Letting go returns them to a linked sheet.

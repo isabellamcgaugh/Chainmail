@@ -54,13 +54,14 @@ export const DEFAULT_TUNING: PhysicsTuning = {
 };
 
 /** Caps so one step cannot spin a ring through its neighbour. */
-const MAX_LINEAR_SPEED = 0.04;
+const MAX_LINEAR_SPEED = 0.055;
 const MAX_RIM_SPEED = 0.03;
 
 /** Spring constants. Displacements are metres inside the solver. */
-export const PULL_STIFFNESS = 420;
-export const PULL_DAMPING = 34;
-export const PULL_MAX_ACCEL = 6;
+export const PULL_STIFFNESS = 3600;
+export const PULL_DAMPING = 46;
+/** Strong enough to lift a corner, and the rings that hang from it, off the floor. */
+export const PULL_MAX_ACCEL = 90;
 
 export interface Grab {
   index: number;
@@ -93,6 +94,7 @@ export class MailWorld {
   private readonly states: RigidState[] = [];
   private readonly contacts: RingContacts;
   private readonly limits: LinkLimit[] = [];
+  private readonly linked = new Set<number>();
   private readonly starts: Array<{ x: number; y: number; z: number }> = [];
   private readonly orientKeep: number;
   private readonly spinKeep: number;
@@ -103,8 +105,8 @@ export class MailWorld {
     // A sheet needs a little freedom to tilt as it folds. A chain stays
     // clearer when each ring keeps the angle it was woven at.
     const longChain = plan.weave !== "european-4" && plan.links.length > 2;
-    this.orientKeep = plan.weave === "european-4" ? 0.94 : 0.985;
-    this.spinKeep = longChain ? 0.2 : 0.35;
+    this.orientKeep = plan.weave === "european-4" ? 0.96 : 0.985;
+    this.spinKeep = longChain ? 0.2 : 0.22;
     const settings = { ...DEFAULT_TUNING, ...tuning };
     this.tuning = settings;
 
@@ -161,19 +163,21 @@ export class MailWorld {
     }
 
     this.contacts = new RingContacts();
+    const european = plan.weave === "european-4";
+    // Clearance between the wires sets how far a link may open and tilt.
+    // Thicker wire leaves less slack, so the same weave moves less freely.
+    const slack = Math.max(0, plan.slack);
+    const extra = european ? Math.min(0.35, Math.max(0.05, slack * 0.28)) : 0.16;
+    const tilt = european ? Math.min(0.5, Math.max(0.22, 0.18 + slack * 0.4)) : 0.26;
     for (const [first, second] of plan.links) {
       const a = plan.rings[first].position;
       const b = plan.rings[second].position;
       const span = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-      // Just past the woven distance. Each link may also tilt a little, so the
-      // sheet can sag, but not far enough for the wires to cross.
-      // A two-ring pair has a wide opening and can swing. A woven sheet or a
-      // chain of seated links can only tilt a little before the wires meet.
       const chain = plan.weave !== "european-4" && plan.links.length > 2;
       const pair = plan.weave !== "european-4" && !chain;
       const oval = plan.shape === "oval";
-      const reach = span + (pair ? 0.55 : oval ? 0.05 : 0.16);
-      const maxAngle = pair ? 0.28 : chain ? 0.24 : oval ? 0.05 : plan.shape === "rounded-square" ? 0.14 : 0.26;
+      const reach = european ? span + extra : span + (pair ? 0.55 : oval ? 0.05 : 0.16);
+      const maxAngle = european ? tilt : pair ? 0.28 : chain ? 0.24 : oval ? 0.05 : plan.shape === "rounded-square" ? 0.14 : 0.26;
       this.limits.push({
         a: first,
         b: second,
@@ -184,6 +188,7 @@ export class MailWorld {
         maxAngle,
         minDistance: pair ? (span - 0.15) * MM_TO_M : 0,
       });
+      this.linked.add(pairKey(first, second));
     }
   }
 
@@ -234,6 +239,8 @@ export class MailWorld {
     this.world.step();
     this.readStates();
     this.contacts.relax(this.states, this.limits, this.tuning.dt, this.tuning.iterations);
+    this.separateRings();
+    this.supportFloor();
     this.writeStates();
   }
 
@@ -309,6 +316,80 @@ export class MailWorld {
     }
   }
 
+  /** Push rings apart when their centres occupy the same point. Linked pairs are left to the weave limits. */
+  private separateRings(): void {
+    const count = this.states.length;
+    if (count < 2) return;
+    const cell = Math.max(this.plan.profile.radius * MM_TO_M * 2.2, 0.004);
+    const minDist = this.plan.profile.wireRadius * MM_TO_M * 2.2;
+    const bins = new Map<number, number[]>();
+    const pack = (x: number, y: number, z: number) => (x + 512) * 1_000_000 + (y + 512) * 1_000 + (z + 512);
+    for (let i = 0; i < count; i++) {
+      const state = this.states[i];
+      const key = pack(Math.floor(state.x / cell), Math.floor(state.y / cell), Math.floor(state.z / cell));
+      const list = bins.get(key);
+      if (list) list.push(i);
+      else bins.set(key, [i]);
+    }
+    for (const [key, list] of bins) {
+      const ix = Math.floor(key / 1_000_000) - 512;
+      const iy = Math.floor((key % 1_000_000) / 1_000) - 512;
+      const iz = (key % 1_000) - 512;
+      for (let dx = 0; dx <= 1; dx++) {
+        for (let dy = dx === 0 ? 0 : -1; dy <= 1; dy++) {
+          for (let dz = dx === 0 && dy === 0 ? 0 : -1; dz <= 1; dz++) {
+            const other = bins.get(pack(ix + dx, iy + dy, iz + dz));
+            if (!other) continue;
+            for (const a of list) {
+              for (const b of other) {
+                if (b <= a) continue;
+                if (this.linked.has(pairKey(a, b))) continue;
+                const left = this.states[a];
+                const right = this.states[b];
+                let ox = right.x - left.x;
+                let oy = right.y - left.y;
+                let oz = right.z - left.z;
+                const dist = Math.hypot(ox, oy, oz);
+                if (dist >= minDist || dist < 1e-8) continue;
+                const push = ((minDist - dist) * 0.5) / dist;
+                ox *= push;
+                oy *= push;
+                oz *= push;
+                if (!left.anchored) {
+                  left.x -= ox;
+                  left.y -= oy;
+                  left.z -= oz;
+                }
+                if (!right.anchored) {
+                  right.x += ox;
+                  right.y += oy;
+                  right.z += oz;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** Keep every wire on or above the floor at y = 0. */
+  private supportFloor(): void {
+    const radius = this.plan.profile.radius * MM_TO_M;
+    const wire = this.plan.profile.wireRadius * MM_TO_M;
+    for (const state of this.states) {
+      if (state.anchored) continue;
+      const quat = { x: state.qx, y: state.qy, z: state.qz, w: state.qw };
+      const xAxis = quatRotate(quat, { x: 1, y: 0, z: 0 });
+      const yAxis = quatRotate(quat, { x: 0, y: 1, z: 0 });
+      const floor = radius * Math.hypot(xAxis.y, yAxis.y) + wire + 0.00005;
+      if (state.y >= floor) continue;
+      state.y = floor;
+      state.vx *= 0.92;
+      state.vz *= 0.92;
+    }
+  }
+
   private writeStates(): void {
     const radius = Math.max(this.plan.profile.radius * MM_TO_M, 0.001);
     const maxSpin = MAX_RIM_SPEED / radius;
@@ -342,12 +423,11 @@ export class MailWorld {
         state.wx *= this.spinKeep;
         state.wy *= this.spinKeep;
         state.wz *= this.spinKeep;
-        const origin = this.starts[i];
-        if (origin) {
-          state.vx = (state.x - origin.x) / this.tuning.dt;
-          state.vy = (state.y - origin.y) / this.tuning.dt;
-          state.vz = (state.z - origin.z) / this.tuning.dt;
-        }
+        // Rapier already applied gravity and the mouse force. Only change the
+        // velocity by how far the weave and the floor then moved the ring.
+        state.vx += (state.x - state.sx) / this.tuning.dt;
+        state.vy += (state.y - state.sy) / this.tuning.dt;
+        state.vz += (state.z - state.sz) / this.tuning.dt;
         const speed = Math.hypot(state.vx, state.vy, state.vz);
         if (speed > MAX_LINEAR_SPEED) {
           const scaleBy = MAX_LINEAR_SPEED / speed;
@@ -367,6 +447,8 @@ export class MailWorld {
       ring.body.setRotation({ x: state.qx, y: state.qy, z: state.qz, w: state.qw }, true);
       ring.body.setLinvel({ x: state.vx, y: state.vy, z: state.vz }, true);
       ring.body.setAngvel({ x: state.wx, y: state.wy, z: state.wz }, true);
+      ring.body.resetForces(false);
+      ring.body.resetTorques(false);
     }
   }
 
@@ -402,4 +484,10 @@ export class MailWorld {
     }
     body.addForceAtPoint(force, point, true);
   }
+}
+
+function pairKey(a: number, b: number): number {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  return lo * 10_000 + hi;
 }
