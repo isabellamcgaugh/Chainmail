@@ -24,6 +24,22 @@ function span(plan: SpecimenPlan): { width: number; depth: number } {
   return { width: maxX - minX, depth: maxZ - minZ };
 }
 
+function planLinks(plan: SpecimenPlan): { lost: number; penetrated: number; worst: number } {
+  let lost = 0;
+  let penetrated = 0;
+  let worst = 99;
+  for (const [a, b] of plan.links) {
+    const report = linkReport(plan.profile, plan.rings[a], plan.rings[b]);
+    const back = linkReport(plan.profile, plan.rings[b], plan.rings[a]);
+    const clearance = Math.max(report.clearance, back.clearance);
+    const gap = clearance - plan.profile.wire;
+    if (gap < worst) worst = gap;
+    if (clearance < plan.profile.wire * 0.85) penetrated++;
+    if (!(report.linked || back.linked)) lost++;
+  }
+  return { lost, penetrated, worst };
+}
+
 function linksHold(world: MailWorld, plan: SpecimenPlan): { lost: number; penetrated: number; worst: number } {
   let lost = 0;
   let penetrated = 0;
@@ -168,26 +184,25 @@ async function main(): Promise<void> {
   check("a corner can be lifted off the floor", lifted > 6 && meanLift < lifted * 0.55, `corner +${lifted.toFixed(1)} mm, sheet mean +${meanLift.toFixed(1)} mm, ${liftMs.toFixed(0)} ms`);
   check("the lifted sheet stays linked", liftedLinks.lost === 0 && liftedLinks.worst > -1.3, `lost ${liftedLinks.lost}, penetrated ${liftedLinks.penetrated}, worst gap ${liftedLinks.worst.toFixed(2)} mm`);
 
-  const countBefore = world.count;
-  const yBefore = world.pose(corner).position.y;
-  const xBefore = world.pose(corner).position.x;
-  const savedOpening = plan.opening;
-  const savedWire = plan.wire;
-  world.scaleTo(savedOpening * 1.5, savedWire * 1.5);
-  check("ring size does not change the ring count", world.count === countBefore, `${world.count}`);
-  check(
-    "ring size does not resize the sheet",
-    Math.abs(world.pose(corner).position.y - yBefore) < 0.05 && Math.abs(world.pose(corner).position.x - xBefore) < 0.05,
-    `stayed at ${world.pose(corner).position.x.toFixed(1)}, ${world.pose(corner).position.y.toFixed(1)}`,
-  );
-  check("ring size updates the ring itself", Math.abs(plan.profile.radius / ((savedOpening + savedWire) / 2) - 1.5) < 0.02, `radius ${plan.profile.radius.toFixed(2)} mm`);
-  world.scaleTo(savedOpening, savedWire);
-
   for (let step = 0; step < 200; step++) world.step(null);
   const dropped = world.pose(corner).position.y;
   const dropLinks = linksHold(world, plan);
   check("the sheet falls back onto the floor", dropped < beforeCorner + lifted * 0.45 && lowest(world) < 4, `corner now ${dropped.toFixed(1)} mm, lowest ${lowest(world).toFixed(2)} mm`);
   check("dropped links stay connected", dropLinks.lost === 0 && dropLinks.penetrated === 0, `lost ${dropLinks.lost}, penetrated ${dropLinks.penetrated}`);
+
+  const sheetAspect = plan.opening / plan.wire;
+  const smaller = buildCircularSheet(3.4, 3.4 / sheetAspect);
+  const larger = buildCircularSheet(14, 14 / sheetAspect);
+  check(
+    "smaller rings add rings and stay linked",
+    smaller !== null && smaller.rings.length > plan.rings.length && planLinks(smaller).lost === 0 && planLinks(smaller).penetrated === 0,
+    smaller ? `${smaller.rings.length} rings, ${smaller.cols}×${smaller.rows}` : "no layout",
+  );
+  check(
+    "larger rings take rings away and stay linked",
+    larger !== null && larger.rings.length < plan.rings.length && planLinks(larger).lost === 0 && planLinks(larger).penetrated === 0,
+    larger ? `${larger.rings.length} rings, ${larger.cols}×${larger.rows}` : "no layout",
+  );
 
   world.reset();
   for (let step = 0; step < 30; step++) world.step(null);

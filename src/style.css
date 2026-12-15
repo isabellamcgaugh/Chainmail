@@ -168,6 +168,13 @@ select {
   cursor: pointer;
 }
 
+.count {
+  margin: 2px 0 14px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 #reset-parameters { width: 100%; }
 
 .warning {

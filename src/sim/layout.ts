@@ -560,6 +560,10 @@ function chooseGrid(xStep: number, yStep: number, radius: number): { cols: numbe
     if (rows >= cols && rows > 3) rows -= 1;
     else cols -= 1;
   }
+  const span = (count: number, step: number) => Math.max(0, count - 1) * step;
+  while (span(rows, yStep) < SHEET_DEPTH * 0.55 && rows < 8 && cols * (rows + 1) <= MAX_RINGS) {
+    rows += 1;
+  }
   const kept = cols * rows;
   const wanted = naturalCols * naturalRows;
   return { cols, rows, reduced: kept < wanted * 0.8 };

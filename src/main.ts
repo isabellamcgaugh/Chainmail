@@ -31,6 +31,7 @@ const wireNumber = document.querySelector<HTMLInputElement>("#wire-number")!;
 const aspectRange = document.querySelector<HTMLInputElement>("#aspect")!;
 const aspectNumber = document.querySelector<HTMLInputElement>("#aspect-number")!;
 const warning = document.querySelector<HTMLParagraphElement>("#warning")!;
+const ringCount = document.querySelector<HTMLParagraphElement>("#ring-count")!;
 const viewport = document.querySelector<HTMLDivElement>("#viewport")!;
 const pauseButton = document.querySelector<HTMLButtonElement>("#pause")!;
 const rotateButton = document.querySelector<HTMLButtonElement>("#rotate")!;
@@ -38,6 +39,8 @@ const resetSpecimen = document.querySelector<HTMLButtonElement>("#reset-specimen
 const resetParameters = document.querySelector<HTMLButtonElement>("#reset-parameters")!;
 
 let params: Params = { ...DEFAULTS };
+/** Inner diameter divided by wire. Ring size keeps this, instead of the rounded wire. */
+let keptAspect = DEFAULTS.opening / DEFAULTS.wire;
 let plan: SpecimenPlan | null = null;
 let world: MailWorld | null = null;
 let paused = false;
@@ -58,7 +61,7 @@ function round2(value: number): number {
 }
 
 function aspectRatio(): number {
-  return params.opening / params.wire;
+  return keptAspect;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -80,14 +83,15 @@ function setWire(wire: number): void {
   const minWire = Math.max(MIN_WIRE, params.opening / (MAX_OPENING / MIN_WIRE));
   const maxWire = Math.min(MAX_WIRE, params.opening / MIN_ASPECT);
   params.wire = round1(clamp(wire, minWire, maxWire));
+  keptAspect = params.opening / params.wire;
 }
 
 /** Aspect ratio keeps the ring size fixed and changes the wire. */
 function setAspect(aspect: number): void {
   const minAspect = Math.max(MIN_ASPECT, params.opening / MAX_WIRE);
   const maxAspect = params.opening / MIN_WIRE;
-  const next = clamp(aspect, minAspect, maxAspect);
-  params.wire = round1(clamp(params.opening / next, MIN_WIRE, MAX_WIRE));
+  keptAspect = clamp(aspect, minAspect, maxAspect);
+  params.wire = round1(clamp(params.opening / keptAspect, MIN_WIRE, MAX_WIRE));
 }
 
 function syncControls(): void {
@@ -142,6 +146,7 @@ function adopt(next: SpecimenPlan, refit: boolean): void {
   accumulator = 0;
   paused = false;
   pauseButton.textContent = "Pause";
+  ringCount.textContent = `${next.rings.length} rings · ${next.cols} × ${next.rows}`;
   if (next.reduced) {
     showWarning("Very small rings are shown on a smaller sheet so the material can still be moved smoothly.");
   } else {
@@ -154,6 +159,7 @@ function commit(refit: boolean): void {
   if (!next) {
     if (plan) {
       params = { opening: plan.opening, wire: plan.wire };
+      keptAspect = plan.opening / plan.wire;
       syncControls();
     }
     showWarning("These dimensions cannot form a linked weave. The specimen is unchanged.");
@@ -162,16 +168,13 @@ function commit(refit: boolean): void {
   adopt(next, refit);
 }
 
-/** Change ring size or wire thickness on the sheet that is already on screen. */
+/**
+ * Weave a new linked sheet for these dimensions.
+ * Smaller rings are added, and larger rings are removed, so every neighbour
+ * still passes through the rings around it. The camera stays where it is.
+ */
 function rescale(): void {
-  if (!world || !plan) {
-    commit(true);
-    return;
-  }
-  world.scaleTo(params.opening, params.wire);
-  view.resizeRings(plan.profile.radius, plan.profile.wireRadius);
-  view.sync(world);
-  clearWarning();
+  commit(false);
 }
 
 function readNumber(input: HTMLInputElement, fallback: number): number {
@@ -214,6 +217,7 @@ aspectNumber.addEventListener("change", () => {
 
 resetParameters.addEventListener("click", () => {
   params = { ...DEFAULTS };
+  keptAspect = DEFAULTS.opening / DEFAULTS.wire;
   syncControls();
   rescale();
 });

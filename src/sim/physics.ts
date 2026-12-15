@@ -2,7 +2,6 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { RingContacts, type LinkLimit, type RigidState } from "./contacts.ts";
 import { add, quatIdentity, quatRotate, sub, type Quat, type Vec3 } from "./math.ts";
 import type { SpecimenPlan } from "./layout.ts";
-import { makeProfile } from "./shapes.ts";
 
 /**
  * Fixed physics step. The specimen is integrated at 120 Hz.
@@ -191,16 +190,6 @@ export class MailWorld {
       });
       this.linked.add(pairKey(first, second));
     }
-  }
-
-  /**
-   * Change the size of each ring without moving the sheet.
-   * Centres, spacing, and the current pose stay where they are.
-   */
-  scaleTo(opening: number, wire: number): void {
-    this.plan.opening = opening;
-    this.plan.wire = wire;
-    this.plan.profile = makeProfile("circular", opening, wire);
   }
 
   get count(): number {

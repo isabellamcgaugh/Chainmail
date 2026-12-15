@@ -66,15 +66,6 @@ export class SpecimenView {
     this.geometry = geometry;
   }
 
-  /** Swap the shared ring size without moving the specimen. */
-  resizeRings(radius: number, wireRadius: number): void {
-    if (!this.mail) return;
-    const geometry = new THREE.TorusGeometry(radius, wireRadius, 12, 48);
-    this.geometry?.dispose();
-    this.mail.geometry = geometry;
-    this.geometry = geometry;
-  }
-
   /**
    * Frame the sheet on the floor. Pass false to keep the present millimetre
    * scale, so a change in ring size stays visible.
