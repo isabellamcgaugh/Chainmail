@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LINK / LAB</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>LINK / LAB</h1>
+        <p>An exploration of geometry, structure and movement.</p>
+      </header>
+      <div class="rule"></div>
+      <main>
+        <section class="parameters" aria-labelledby="parameters-title">
+          <h2 id="parameters-title">01 / Parameters</h2>
+
+          <div class="field">
+            <span class="label" id="shape-label">Ring shape</span>
+            <div class="shapes" role="group" aria-labelledby="shape-label">
+              <button type="button" data-shape="circular" aria-pressed="true" title="Circular">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="12" /></svg>
+                <span>Circular</span>
+              </button>
+              <button type="button" data-shape="oval" aria-pressed="false" title="Oval">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="24" rx="16" ry="10" /></svg>
+                <span>Oval</span>
+              </button>
+              <button type="button" data-shape="rounded-square" aria-pressed="false" title="Rounded square">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="10" width="28" height="28" rx="7" /></svg>
+                <span>Rounded square</span>
+              </button>
+              <button type="button" data-shape="rounded-triangle" aria-pressed="false" title="Rounded triangle">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 9.5c1.2 2.2 7.4 13.2 10.8 19.2 1 1.8-.3 4-2.3 4H15.5c-2 0-3.3-2.2-2.3-4C16.6 22.7 22.8 11.7 24 9.5z" /></svg>
+                <span>Rounded triangle</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="opening">Inner diameter</label>
+              <span class="value"><input id="opening-number" type="number" min="3" max="20" step="0.1" value="8" /> mm</span>
+            </div>
+            <input id="opening" type="range" min="3" max="20" step="0.1" value="8" />
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="wire">Wire thickness</label>
+              <span class="value"><input id="wire-number" type="number" min="0.5" max="3" step="0.1" value="1.5" /> mm</span>
+            </div>
+            <input id="wire" type="range" min="0.5" max="3" step="0.1" value="1.5" />
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="aspect">Aspect ratio</label>
+              <span class="value"><input id="aspect-number" type="number" step="0.01" value="5.33" /></span>
+            </div>
+            <input id="aspect" type="range" step="0.01" value="5.33" />
+          </div>
+
+          <div class="field">
+            <label for="weave">Weave pattern</label>
+            <select id="weave">
+              <option value="european-4">European 4-in-1</option>
+              <option value="european-6" disabled>European 6-in-1</option>
+              <option value="japanese-4" disabled>Japanese 4-in-1</option>
+              <option value="chain">Simple alternating-link chain</option>
+            </select>
+          </div>
+
+          <button id="reset-parameters" type="button">Reset parameters</button>
+          <p id="warning" class="warning" hidden></p>
+        </section>
+
+        <section class="specimen" aria-labelledby="specimen-title">
+          <h2 id="specimen-title">02 / Specimen</h2>
+          <div id="viewport"></div>
+          <div class="transport">
+            <button id="pause" type="button">Pause</button>
+            <span aria-hidden="true">/</span>
+            <button id="rotate" type="button" aria-pressed="false">Rotate</button>
+            <span aria-hidden="true">/</span>
+            <button id="reset-specimen" type="button">Reset</button>
+          </div>
+          <p class="caption">Click and drag a ring to manipulate the structure. Scroll to zoom.</p>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
