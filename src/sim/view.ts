@@ -3,8 +3,8 @@ import { clamp, type Vec3 } from "./math.ts";
 import type { MailWorld } from "./physics.ts";
 import type { SpecimenPlan } from "./layout.ts";
 
-const BACKGROUND = 0xf7f6f2;
-const GRID = 0xd8d8d5;
+const BACKGROUND = 0x000000;
+const GRID = 0xffffff;
 
 export class SpecimenView {
   readonly renderer: THREE.WebGLRenderer;
@@ -13,7 +13,7 @@ export class SpecimenView {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly plane = new THREE.Plane();
-  private readonly material: THREE.MeshBasicMaterial;
+  private readonly material: THREE.MeshStandardMaterial;
   private readonly dummy = new THREE.Object3D();
   private mail: THREE.InstancedMesh | null = null;
   private geometry: THREE.BufferGeometry | null = null;
@@ -29,19 +29,22 @@ export class SpecimenView {
   constructor(host: HTMLElement) {
     this.scene.background = new THREE.Color(BACKGROUND);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
-    this.material = new THREE.MeshBasicMaterial({
-      color: 0x000000,
-      transparent: true,
-      opacity: 0.35,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+    this.material = new THREE.MeshStandardMaterial({
+      color: 0xf3f3f1,
+      metalness: 1,
+      roughness: 0.12,
+      envMapIntensity: 1,
     });
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
     this.renderer.setClearColor(BACKGROUND, 1);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     host.appendChild(this.renderer.domElement);
+    this.scene.environment = studioMap(this.renderer);
 
-    this.scene.add(makeGrid(260, 10, "xz", 0));
+    this.scene.add(makeGrid(260, 20, "xz", 0));
     this.resize();
   }
 
@@ -194,7 +197,48 @@ function makeGrid(size: number, step: number, plane: "xy" | "xz", offset: number
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-  const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: GRID }));
+  const lines = new THREE.LineSegments(
+    geometry,
+    new THREE.LineBasicMaterial({ color: GRID, transparent: true, opacity: 0.018 }),
+  );
   lines.raycast = () => {};
   return lines;
+}
+
+function studioMap(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const studio = new THREE.Scene();
+  studio.background = new THREE.Color(0x000000);
+  const shell = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshBasicMaterial({ color: 0x050505, side: THREE.BackSide }),
+  );
+  shell.scale.set(48, 48, 48);
+  studio.add(shell);
+
+  const bank = (w: number, h: number, color: number, x: number, y: number, z: number, rx: number, ry: number) => {
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+    );
+    panel.position.set(x, y, z);
+    panel.rotation.set(rx, ry, 0);
+    studio.add(panel);
+  };
+  bank(22, 5, 0xf7f7f5, 0, 9, 1, -1.15, 0);
+  bank(2.4, 16, 0xffffff, -10, 2, 2, 0, 1.35);
+  bank(1.6, 12, 0xd5d8dc, 9, 1, -3, 0, -1.25);
+  bank(14, 1.1, 0x8e9398, 1, -3, 9, 0.55, 0);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const map = pmrem.fromScene(studio, 0.05).texture;
+  studio.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    const material = mesh.material;
+    if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
+    else material.dispose();
+  });
+  pmrem.dispose();
+  return map;
 }

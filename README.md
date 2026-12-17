@@ -43,6 +43,6 @@ The specimen is a loose rectangular sheet lying on a flat surface. Nothing is pi
 
 ## What the model does
 
-Each ring is its own rigid body. Gravity, mass, and the mouse pull are integrated with [Rapier](https://rapier.rs/). A full set of capsule colliders around every ring was too slow to run a sheet smoothly. Each woven link is held by a distance limit and a tilt limit taken from the ring size and the wire thickness. Rings do not bend or stretch. The sheet can fold, drape, and settle. A floor keeps the wires from falling through the surface. Overlapping transparent black rings read darker where they stack.
+Each ring is its own rigid body. Gravity, mass, and the mouse pull are integrated with [Rapier](https://rapier.rs/). A full set of capsule colliders around every ring was too slow to run a sheet smoothly. Each woven link is held by a distance limit and a tilt limit taken from the ring size and the wire thickness. Rings do not bend or stretch. The sheet can fold, drape, and settle. A floor keeps the wires from falling through the surface. The rings are drawn as polished chrome against a black field.
 
 Changing ring size or wire thickness builds a new linked sheet for those dimensions. Letting go of a grabbed ring drops the sheet onto the floor.
