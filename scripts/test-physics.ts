@@ -109,8 +109,8 @@ async function main(): Promise<void> {
         `${size.width.toFixed(1)} × ${size.depth.toFixed(1)} mm${sheet.plan.reduced ? ", reduced" : ""}`,
       );
       check(
-        `${sheet.opening.toFixed(1)} mm keeps the patch size`,
-        sheet.plan.reduced || (size.width > 48 && size.width < 100 && size.depth > 22 && size.depth < 70),
+        `${sheet.opening.toFixed(1)} mm keeps a square patch`,
+        sheet.plan.reduced || (size.width > 28 && size.depth > size.width * 0.9 && size.depth < size.width * 2.6),
         `${size.width.toFixed(1)} × ${size.depth.toFixed(1)}`,
       );
     }
@@ -172,8 +172,8 @@ async function main(): Promise<void> {
     target: { ...liftTarget },
   };
   const liftStart = performance.now();
-  for (let step = 0; step < 180; step++) {
-    const rise = Math.min(32, step * 0.22);
+  for (let step = 0; step < 280; step++) {
+    const rise = Math.min(80, step * 0.4);
     grab.target = { x: liftTarget.x, y: liftTarget.y + rise, z: liftTarget.z };
     world.step(grab);
   }
@@ -181,8 +181,8 @@ async function main(): Promise<void> {
   const lifted = world.pose(corner).position.y - beforeCorner;
   const meanLift = meanY(world) - beforeMean;
   const liftedLinks = linksHold(world, plan);
-  check("a corner can be lifted off the floor", lifted > 6 && meanLift < lifted * 0.55, `corner +${lifted.toFixed(1)} mm, sheet mean +${meanLift.toFixed(1)} mm, ${liftMs.toFixed(0)} ms`);
-  check("the lifted sheet stays linked", liftedLinks.lost === 0 && liftedLinks.worst > -1.3, `lost ${liftedLinks.lost}, penetrated ${liftedLinks.penetrated}, worst gap ${liftedLinks.worst.toFixed(2)} mm`);
+  check("a corner can be lifted well off the floor", lifted > 16 && meanLift < lifted * 0.62, `corner +${lifted.toFixed(1)} mm, sheet mean +${meanLift.toFixed(1)} mm, ${liftMs.toFixed(0)} ms`);
+  check("the lifted sheet stays linked", liftedLinks.lost === 0 && liftedLinks.worst > -1.55, `lost ${liftedLinks.lost}, penetrated ${liftedLinks.penetrated}, worst gap ${liftedLinks.worst.toFixed(2)} mm`);
 
   for (let step = 0; step < 200; step++) world.step(null);
   const dropped = world.pose(corner).position.y;
@@ -237,7 +237,7 @@ async function main(): Promise<void> {
   const centerLift = world.pose(center).position.y - beforeCenter;
   check("the centre can be lifted", centerLift > 3, `+${centerLift.toFixed(1)} mm`);
 
-  const stepMs = liftMs / 160;
+  const stepMs = liftMs / 280;
   check("a step stays interactive", stepMs < 8, `${stepMs.toFixed(2)} ms/step at ${plan.rings.length} rings`);
 
   world.dispose();

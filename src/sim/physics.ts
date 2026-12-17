@@ -43,12 +43,12 @@ export const DEFAULT_TUNING: PhysicsTuning = {
   linkSlackMm: 5,
 };
 
-const MAX_LINEAR_SPEED = 0.055;
+const MAX_LINEAR_SPEED = 0.12;
 const MAX_RIM_SPEED = 0.03;
 
 export const PULL_STIFFNESS = 3600;
 export const PULL_DAMPING = 46;
-export const PULL_MAX_ACCEL = 90;
+export const PULL_MAX_ACCEL = 180;
 
 export interface Grab {
   index: number;
@@ -145,7 +145,7 @@ export class MailWorld {
     const european = plan.weave === "european-4";
     const slack = Math.max(0, plan.slack);
     const extra = european ? Math.min(0.35, Math.max(0.05, slack * 0.28)) : 0.16;
-    const tilt = european ? Math.min(0.5, Math.max(0.22, 0.18 + slack * 0.4)) : 0.26;
+    const tilt = european ? 0.46 : 0.26;
     for (const [first, second] of plan.links) {
       const a = plan.rings[first].position;
       const b = plan.rings[second].position;

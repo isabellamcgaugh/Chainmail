@@ -44,9 +44,9 @@ export interface SpecimenPlan {
   reduced: boolean;
 }
 
-const SHEET_WIDTH = 72;
-const SHEET_DEPTH = 40;
-const MAX_RINGS = 108;
+const SHEET_WIDTH = 46;
+const SHEET_DEPTH = 96;
+const MAX_RINGS = 220;
 const MAX_FILL_RINGS = 480;
 
 const MIN_SLACK = 0.1;
@@ -575,14 +575,14 @@ function chooseGrid(
   const naturalRows = across(depth, yStep);
   let cols = naturalCols;
   let rows = naturalRows;
+  const span = (count: number, step: number) => Math.max(0, count - 1) * step;
   while (cols * rows > cap && (cols > 3 || rows > 3)) {
-    if (rows >= cols && rows > 3) rows -= 1;
+    if (span(cols, xStep) >= span(rows, yStep) && cols > 3) cols -= 1;
+    else if (rows > 3) rows -= 1;
     else cols -= 1;
   }
-  const span = (count: number, step: number) => Math.max(0, count - 1) * step;
-  while (fillShort && span(rows, yStep) < depth * 0.55 && rows < 8 && cols * (rows + 1) <= cap) {
-    rows += 1;
-  }
+  while (fillShort && span(rows, yStep) < depth * 0.9 && cols * (rows + 1) <= cap) rows += 1;
+  while (fillShort && span(cols, xStep) < width * 0.9 && (cols + 1) * rows <= cap) cols += 1;
   const kept = cols * rows;
   const wanted = naturalCols * naturalRows;
   return { cols, rows, reduced: kept < wanted * 0.8 };
