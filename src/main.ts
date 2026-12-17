@@ -29,8 +29,9 @@ const wireRange = document.querySelector<HTMLInputElement>("#wire")!;
 const wireNumber = document.querySelector<HTMLInputElement>("#wire-number")!;
 const aspectRange = document.querySelector<HTMLInputElement>("#aspect")!;
 const aspectNumber = document.querySelector<HTMLInputElement>("#aspect-number")!;
+const ringsRange = document.querySelector<HTMLInputElement>("#rings")!;
+const ringsNumber = document.querySelector<HTMLInputElement>("#rings-number")!;
 const warning = document.querySelector<HTMLParagraphElement>("#warning")!;
-const ringCount = document.querySelector<HTMLParagraphElement>("#ring-count")!;
 const viewport = document.querySelector<HTMLDivElement>("#viewport")!;
 const pauseButton = document.querySelector<HTMLButtonElement>("#pause")!;
 const rotateButton = document.querySelector<HTMLButtonElement>("#rotate")!;
@@ -39,6 +40,7 @@ const resetParameters = document.querySelector<HTMLButtonElement>("#reset-parame
 
 let params: Params = { ...DEFAULTS };
 let keptAspect = DEFAULTS.opening / DEFAULTS.wire;
+let fill = 0;
 let plan: SpecimenPlan | null = null;
 let world: MailWorld | null = null;
 let paused = false;
@@ -130,6 +132,25 @@ function clearWarning(): void {
   warning.textContent = "";
 }
 
+function measure(specimen: SpecimenPlan): { width: number; depth: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  const reach = specimen.profile.radius + specimen.profile.wireRadius;
+  for (const ring of specimen.rings) {
+    minX = Math.min(minX, ring.position.x - reach);
+    maxX = Math.max(maxX, ring.position.x + reach);
+    minZ = Math.min(minZ, ring.position.z - reach);
+    maxZ = Math.max(maxZ, ring.position.z + reach);
+  }
+  return { width: Math.max(1, maxX - minX), depth: Math.max(1, maxZ - minZ) };
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 function adopt(next: SpecimenPlan, refit: boolean): void {
   world?.dispose();
   plan = next;
@@ -141,7 +162,6 @@ function adopt(next: SpecimenPlan, refit: boolean): void {
   accumulator = 0;
   paused = false;
   pauseButton.textContent = "Pause";
-  ringCount.textContent = `${next.rings.length} rings · ${next.cols} × ${next.rows}`;
   if (next.reduced) {
     showWarning("Very small rings are shown on a smaller sheet so the material can still be moved smoothly.");
   } else {
@@ -149,9 +169,9 @@ function adopt(next: SpecimenPlan, refit: boolean): void {
   }
 }
 
-function commit(refit: boolean): void {
-  const next = buildCircularSheet(params.opening, params.wire);
-  if (!next) {
+function commit(refit: boolean, fromRange = false): void {
+  const natural = buildCircularSheet(params.opening, params.wire);
+  if (!natural) {
     if (plan) {
       params = { opening: plan.opening, wire: plan.wire };
       keptAspect = plan.opening / plan.wire;
@@ -160,7 +180,61 @@ function commit(refit: boolean): void {
     showWarning("These dimensions cannot form a linked weave. The specimen is unchanged.");
     return;
   }
+  let next = natural;
+  if (Math.abs(fill) > 0.02) {
+    const sized = buildCircularSheet(params.opening, params.wire, boundsFor(natural));
+    if (sized) next = sized;
+  }
   adopt(next, refit);
+  syncRingControls(natural, next, fromRange);
+}
+
+function boundsFor(natural: SpecimenPlan): { width: number; depth: number } {
+  const size = measure(natural);
+  if (fill > 0) {
+    const cover = view.coverage(natural);
+    return {
+      width: size.width * lerp(1, 0.82 / cover.across, fill),
+      depth: size.depth * lerp(1, 0.82 / cover.down, fill),
+    };
+  }
+  const t = -fill;
+  return {
+    width: size.width * lerp(1, 0.48, t),
+    depth: size.depth * lerp(1, 0.48, t),
+  };
+}
+
+function syncRingControls(natural: SpecimenPlan, current: SpecimenPlan, fromRange: boolean): void {
+  const size = measure(natural);
+  const cover = view.coverage(natural);
+  const full = buildCircularSheet(params.opening, params.wire, {
+    width: size.width * (0.82 / cover.across),
+    depth: size.depth * (0.82 / cover.down),
+  });
+  const small = buildCircularSheet(params.opening, params.wire, {
+    width: size.width * 0.48,
+    depth: size.depth * 0.48,
+  });
+  const minCount = small?.rings.length ?? natural.rings.length;
+  const maxCount = Math.max(full?.rings.length ?? natural.rings.length, current.rings.length, natural.rings.length);
+  ringsRange.min = String(Math.min(minCount, natural.rings.length));
+  ringsRange.max = String(Math.max(maxCount, Number(ringsRange.min) + 1));
+  ringsNumber.min = ringsRange.min;
+  ringsNumber.max = ringsRange.max;
+  ringsNumber.value = String(current.rings.length);
+  if (!fromRange) ringsRange.value = String(current.rings.length);
+}
+
+function setFillFromCount(count: number): void {
+  const natural = buildCircularSheet(params.opening, params.wire);
+  if (!natural) return;
+  const minCount = Number(ringsRange.min);
+  const maxCount = Number(ringsRange.max);
+  const mid = natural.rings.length;
+  if (Math.abs(count - mid) <= 1) fill = 0;
+  else if (count > mid) fill = maxCount <= mid ? 1 : clamp((count - mid) / (maxCount - mid), 0, 1);
+  else fill = minCount >= mid ? -1 : -clamp((mid - count) / (mid - minCount), 0, 1);
 }
 
 function rescale(): void {
@@ -205,9 +279,22 @@ aspectNumber.addEventListener("change", () => {
   rescale();
 });
 
+ringsRange.addEventListener("input", () => {
+  setFillFromCount(Number(ringsRange.value));
+  commit(false, true);
+});
+ringsNumber.addEventListener("change", () => {
+  setFillFromCount(readNumber(ringsNumber, plan?.rings.length ?? 66));
+  commit(false);
+});
+ringsRange.addEventListener("change", () => {
+  if (plan) ringsRange.value = String(plan.rings.length);
+});
+
 resetParameters.addEventListener("click", () => {
   params = { ...DEFAULTS };
   keptAspect = DEFAULTS.opening / DEFAULTS.wire;
+  fill = 0;
   syncControls();
   rescale();
 });

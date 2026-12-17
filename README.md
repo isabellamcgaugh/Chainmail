@@ -37,9 +37,9 @@ If the terminal says the address is already in use, the page is already running.
 
 The specimen is a loose rectangular sheet lying on a flat surface. Nothing is pinned down. Click a ring and drag to pick the sheet up. Drag upward to lift it off the surface. A corner comes up while the rest hangs from it. Let go and the sheet falls, meets the floor, and settles. Scroll to zoom. Right-click and drag to look around. **Rotate** makes the left mouse button orbit the camera instead of grabbing a ring. **Pause** freezes the rings and leaves the camera free. **Play** continues. **Reset** lays the same sheet flat again without changing the sliders.
 
-**Ring size** is the inner diameter of each ring. It keeps the current aspect ratio, so the wire thickness changes with it. The sheet is woven again at the spacing that size needs. Smaller rings are added so they still pass through their neighbours. Larger rings are taken away so the patch does not pile up. The count is shown under the sliders. **Wire thickness** and **aspect ratio** reweave the same way, because a thicker wire needs a different fit.
+**Ring size** is the inner diameter of each ring. It keeps the current aspect ratio, so the wire thickness changes with it. The sheet is woven again at the spacing that size needs. Smaller rings are added so they still pass through their neighbours. Larger rings are taken away so the patch does not pile up. **Rings** adds or removes rings at that same spacing, so the sheet can grow to fill the view. The rings themselves stay the same. **Wire thickness** and **aspect ratio** reweave the same way, because a thicker wire needs a different fit.
 
-**Wire thickness** keeps the inner diameter and changes the metal. **Aspect ratio** is inner diameter divided by wire thickness. Moving it changes the wire and leaves the ring size alone. The three controls stay in step, and the sliders stop at sizes that cannot be linked.
+**Wire thickness** keeps the inner diameter and changes the metal. **Aspect ratio** is inner diameter divided by wire thickness. Moving it changes the wire and leaves the ring size alone. Ring size, wire thickness, and aspect ratio stay in step, and the sliders stop at sizes that cannot be linked.
 
 ## What the model does
 

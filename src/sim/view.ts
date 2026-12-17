@@ -130,6 +130,41 @@ export class SpecimenView {
     this.updateCamera();
   }
 
+  coverage(plan: SpecimenPlan): { across: number; down: number } {
+    const reach = plan.profile.radius + plan.profile.wireRadius;
+    const point = new THREE.Vector3();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const ring of plan.rings) {
+      const samples = [
+        [reach, 0],
+        [-reach, 0],
+        [0, reach],
+        [0, -reach],
+      ];
+      for (const [dx, dz] of samples) {
+        point.set(ring.position.x + dx, ring.position.y + reach, ring.position.z + dz);
+        point.project(this.camera);
+        minX = Math.min(minX, point.x);
+        maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y);
+        maxY = Math.max(maxY, point.y);
+        point.set(ring.position.x + dx, ring.position.y, ring.position.z + dz);
+        point.project(this.camera);
+        minX = Math.min(minX, point.x);
+        maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y);
+        maxY = Math.max(maxY, point.y);
+      }
+    }
+    return {
+      across: Math.max(0.08, (maxX - minX) / 2),
+      down: Math.max(0.08, (maxY - minY) / 2),
+    };
+  }
+
   zoomBy(deltaY: number): void {
     this.camera.zoom = clamp(this.camera.zoom * Math.exp(-deltaY * 0.00105), 0.35, 8);
     this.camera.updateProjectionMatrix();

@@ -47,9 +47,11 @@ export interface SpecimenPlan {
 const SHEET_WIDTH = 72;
 const SHEET_DEPTH = 40;
 const MAX_RINGS = 108;
+const MAX_FILL_RINGS = 480;
 
 const MIN_SLACK = 0.1;
 const cache = new Map<string, SpecimenPlan | null>();
+const patternCache = new Map<string, { profile: RingProfile; params: EuropeanParams; slack: number } | null>();
 
 export let lastLayoutFailure = "";
 
@@ -471,34 +473,53 @@ function finish(
   return { weave, shape, opening, wire, profile, rings: centered, links, slack, cols: 0, rows: 0, reduced: false };
 }
 
-export function buildCircularSheet(opening: number, wire: number): SpecimenPlan | null {
-  const key = `sheet|${opening.toFixed(2)}|${wire.toFixed(2)}`;
+export function buildCircularSheet(
+  opening: number,
+  wire: number,
+  bounds?: { width: number; depth: number },
+): SpecimenPlan | null {
+  const sized = bounds !== undefined;
+  const key = sized
+    ? `sheet|${opening.toFixed(2)}|${wire.toFixed(2)}|${bounds.width.toFixed(1)}|${bounds.depth.toFixed(1)}`
+    : `sheet|${opening.toFixed(2)}|${wire.toFixed(2)}`;
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
-  const profile = makeProfile("circular", opening, wire);
-  const selected = selectEuropean4(profile);
-  if (!selected) {
+  const pattern = europeanPattern(opening, wire);
+  if (!pattern) {
     cache.set(key, null);
     return null;
   }
-  const grid = chooseGrid(selected.params.xStep, selected.params.yStep, profile.radius);
-  const built = buildEuropean(selected.params, grid.cols, grid.rows);
-  const flat = seatOnFloor(built.rings, profile.radius, profile.wireRadius);
+  const grid = sized
+    ? chooseGrid(pattern.params.xStep, pattern.params.yStep, pattern.profile.radius, bounds.width, bounds.depth, MAX_FILL_RINGS, false)
+    : chooseGrid(pattern.params.xStep, pattern.params.yStep, pattern.profile.radius);
+  const built = buildEuropean(pattern.params, grid.cols, grid.rows);
+  const flat = seatOnFloor(built.rings, pattern.profile.radius, pattern.profile.wireRadius);
   const plan: SpecimenPlan = {
     weave: "european-4",
     shape: "circular",
     opening,
     wire,
-    profile,
+    profile: pattern.profile,
     rings: centerHorizontally(flat),
     links: built.links,
-    slack: selected.slack,
+    slack: pattern.slack,
     cols: grid.cols,
     rows: grid.rows,
-    reduced: grid.reduced,
+    reduced: sized ? false : grid.reduced,
   };
   cache.set(key, plan);
   return plan;
+}
+
+function europeanPattern(opening: number, wire: number): { profile: RingProfile; params: EuropeanParams; slack: number } | null {
+  const key = `euro|${opening.toFixed(2)}|${wire.toFixed(2)}`;
+  const cached = patternCache.get(key);
+  if (cached !== undefined) return cached;
+  const profile = makeProfile("circular", opening, wire);
+  const selected = selectEuropean4(profile);
+  const pattern = selected ? { profile, params: selected.params, slack: selected.slack } : null;
+  patternCache.set(key, pattern);
+  return pattern;
 }
 
 function selectEuropean4(profile: RingProfile): { params: EuropeanParams; slack: number } | null {
@@ -540,18 +561,26 @@ function europeanCandidates(profile: RingProfile): EuropeanParams[] {
   }));
 }
 
-function chooseGrid(xStep: number, yStep: number, radius: number): { cols: number; rows: number; reduced: boolean } {
+function chooseGrid(
+  xStep: number,
+  yStep: number,
+  radius: number,
+  width = SHEET_WIDTH,
+  depth = SHEET_DEPTH,
+  cap = MAX_RINGS,
+  fillShort = true,
+): { cols: number; rows: number; reduced: boolean } {
   const across = (length: number, step: number) => Math.max(3, Math.round((length - 2 * radius) / step) + 1);
-  const naturalCols = across(SHEET_WIDTH, xStep);
-  const naturalRows = across(SHEET_DEPTH, yStep);
+  const naturalCols = across(width, xStep);
+  const naturalRows = across(depth, yStep);
   let cols = naturalCols;
   let rows = naturalRows;
-  while (cols * rows > MAX_RINGS && (cols > 3 || rows > 3)) {
+  while (cols * rows > cap && (cols > 3 || rows > 3)) {
     if (rows >= cols && rows > 3) rows -= 1;
     else cols -= 1;
   }
   const span = (count: number, step: number) => Math.max(0, count - 1) * step;
-  while (span(rows, yStep) < SHEET_DEPTH * 0.55 && rows < 8 && cols * (rows + 1) <= MAX_RINGS) {
+  while (fillShort && span(rows, yStep) < depth * 0.55 && rows < 8 && cols * (rows + 1) <= cap) {
     rows += 1;
   }
   const kept = cols * rows;

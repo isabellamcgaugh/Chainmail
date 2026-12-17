@@ -9,10 +9,8 @@
   <body>
     <div id="app">
       <div id="viewport"></div>
-      <header>
-        <h1>LINK / LAB</h1>
-      </header>
       <aside class="parameters" aria-label="Parameters">
+        <h1>LINK / LAB</h1>
         <div class="field">
           <div class="field-head">
             <label for="opening">Ring size</label>
@@ -37,7 +35,14 @@
           <input id="aspect" type="range" step="0.01" value="5.33" />
         </div>
 
-        <p id="ring-count" class="count">—</p>
+        <div class="field">
+          <div class="field-head">
+            <label for="rings">Rings</label>
+            <span class="value"><input id="rings-number" type="number" min="12" step="1" value="66" /></span>
+          </div>
+          <input id="rings" type="range" min="12" max="480" step="1" value="66" />
+        </div>
+
         <button id="reset-parameters" type="button">Reset parameters</button>
         <p id="warning" class="warning" hidden></p>
 

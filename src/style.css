@@ -28,16 +28,8 @@ h1, h2, p { margin: 0; }
 
 #app { position: relative; background: #000; }
 
-header {
-  position: absolute;
-  top: 28px;
-  left: 32px;
-  z-index: 2;
-  pointer-events: none;
-  padding: 0;
-}
-
 h1 {
+  margin-bottom: 22px;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.28em;
@@ -47,8 +39,8 @@ h1 {
 
 .parameters {
   position: absolute;
+  top: 28px;
   left: 32px;
-  bottom: 28px;
   z-index: 2;
   width: 248px;
   padding: 0;
@@ -60,6 +52,7 @@ h1 {
 .parameters button,
 .parameters label {
   pointer-events: auto;
+  text-shadow: 0 0 8px #000;
 }
 
 .field { margin-bottom: 16px; }
@@ -161,23 +154,14 @@ input[type="range"]::-moz-range-thumb {
   color: #fff;
 }
 
-.count {
-  margin: 4px 0 18px;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
 .warning {
-  min-height: 2.6em;
-  margin-top: 12px;
+  margin: 12px 0 0;
   font-size: 11px;
   letter-spacing: 0.03em;
   color: var(--ink);
 }
 
-.warning[hidden] { display: block; visibility: hidden; }
+.warning[hidden] { display: none; }
 
 #viewport {
   position: absolute;
@@ -210,12 +194,8 @@ button:focus-visible, input:focus-visible {
 }
 
 @media (max-width: 900px) {
-  header {
-    top: 16px;
-    left: 16px;
-  }
-
   .parameters {
+    top: auto;
     left: 16px;
     right: 16px;
     bottom: 16px;

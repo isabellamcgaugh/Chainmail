@@ -203,6 +203,22 @@ async function main(): Promise<void> {
     larger !== null && larger.rings.length < plan.rings.length && planLinks(larger).lost === 0 && planLinks(larger).penetrated === 0,
     larger ? `${larger.rings.length} rings, ${larger.cols}×${larger.rows}` : "no layout",
   );
+  const wide = buildCircularSheet(plan.opening, plan.wire, { width: 160, depth: 90 });
+  const wideLinks = wide ? planLinks(wide) : { lost: 1, penetrated: 1, worst: -1 };
+  const wideSize = wide ? span(wide) : { width: 0, depth: 0 };
+  check(
+    "more rings enlarge the same weave",
+    wide !== null && wide.rings.length > plan.rings.length && wideLinks.lost === 0 && wideLinks.penetrated === 0 && wideSize.width > span(plan).width,
+    wide ? `${wide.rings.length} rings, ${wideSize.width.toFixed(0)} × ${wideSize.depth.toFixed(0)} mm` : "no layout",
+  );
+  if (wide) {
+    const wideWorld = new MailWorld(wide);
+    const wideStart = performance.now();
+    for (let step = 0; step < 40; step++) wideWorld.step(null);
+    const wideMs = (performance.now() - wideStart) / 40;
+    check("a larger sheet stays interactive", wideMs < 8, `${wideMs.toFixed(2)} ms/step at ${wide.rings.length} rings`);
+    wideWorld.dispose();
+  }
 
   world.reset();
   for (let step = 0; step < 30; step++) world.step(null);
